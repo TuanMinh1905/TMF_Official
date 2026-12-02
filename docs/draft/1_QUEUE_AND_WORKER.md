@@ -1,16 +1,16 @@
 # Queue & Worker — Giải thích chi tiết
 
-## Ví dụ thực tế: Quán trà sữa
+## Ví dụ thực tế: Shop bán hàng thời trang
 
-Hãy tưởng tượng bạn mở **quán trà sữa**:
+Hãy tưởng tượng bạn mở **shop bán hàng thời trang** (giống như TMF — bán áo thun, sơ mi, quần jeans, hoodie...):
 
 ### Cách 1: Không có Queue (trước Giai đoạn 2)
 
 ```
-Khách gọi món → Thu ngân nhận đơn → Thu ngân TỰ PHA trà → Thu ngân đưa trà → Thu ngân quay lại phục vụ khách tiếp
+Khách đặt mua → Thu ngân nhận đơn → Thu ngân TỰ VÀO KHO lấy đồ, kiểm size & đóng gói → Thu ngân nhắn tin báo khách → Thu ngân quay lại tiếp khách tiếp
 ```
 
-**Vấn đề:** Thu ngân vừa nhận đơn, vừa pha trà, vừa đưa trà. Nếu có 10 khách cùng lúc, khách thứ 10 phải **chờ 9 người trước pha xong** mới được nhận đơn.
+**Vấn đề:** Thu ngân vừa nhận đơn, vừa chạy vào kho tìm đúng mẫu/size, gấp đồ đóng gói, vừa nhắn tin xác nhận cho khách. Nếu có 10 khách đặt mua cùng lúc (ví dụ đợt sale), khách thứ 10 phải **chờ 9 đơn trước đóng gói xong** mới được nhận đơn.
 
 Đây chính là code **trước đây** của bạn:
 
@@ -20,7 +20,7 @@ export async function createOrder(req, res, next) {
   // Thu ngân nhận đơn
   const order = await Order.create({ ... });
   
-  // Thu ngân tự pha trà (nhưng thực tế chưa có bước này)
+  // Thu ngân tự vào kho lấy đồ & đóng gói (nhưng thực tế chưa có bước này)
   // ...không có ai xử lý order tiếp...
   
   // Thu ngân trả lời khách
@@ -37,22 +37,24 @@ export async function createOrder(req, res, next) {
 ### Cách 2: Có Queue (sau Giai đoạn 2)
 
 ```
-Khách gọi món → Thu ngân nhận đơn → Thu ngân DÁN PHIẾU lên bảng → Thu ngân phục vụ khách tiếp NGAY
+Khách đặt mua → Thu ngân nhận đơn → Thu ngân DÁN PHIẾU lên bảng kho → Thu ngân tiếp khách tiếp NGAY
                                                     ↓
-                              Nhân viên pha chế TỰ LẤY PHIẾU từ bảng → Pha trà → Đưa trà
+                              Nhân viên kho TỰ LẤY PHIẾU từ bảng → Lấy đồ, kiểm size & đóng gói
+                                                    ↓
+                              Nhân viên CSKH TỰ LẤY PHIẾU báo xong → Gửi email xác nhận cho khách
 ```
 
-**Lợi ích:** Thu ngân chỉ việc nhận đơn + dán phiếu. Khách thứ 10 được nhận đơn gần như ngay lập tức. Việc pha trà diễn ra **song song** ở phía sau.
+**Lợi ích:** Thu ngân chỉ việc nhận đơn + dán phiếu lên bảng. Khách thứ 10 được xác nhận đặt hàng gần như ngay lập tức. Việc lấy đồ trong kho, đóng gói và gửi thông báo diễn ra **song song** ở phía sau.
 
 Bây giờ ánh xạ sang code:
 
-| Quán trà sữa | Hệ thống TMF | Cụ thể là gì |
+| Shop thời trang (TMF) | Hệ thống TMF | Cụ thể là gì |
 |---|---|---|
-| Thu ngân | **API Server** | `orderController.js` |
-| Phiếu order | **Job** | `{ orderId: "6b079c..." }` — 1 object JSON nhỏ |
-| Bảng dán phiếu | **Redis Queue** | Redis lưu danh sách các job đang chờ |
-| Nhân viên pha chế | **Order Worker** | `orderWorker.js` — tự động lấy job ra xử lý |
-| Nhân viên giao trà | **Email Worker** | `emailWorker.js` — gửi email xác nhận |
+| Thu ngân / Nhân viên nhận đơn | **API Server** | `orderController.js` |
+| Phiếu đơn hàng | **Job** | `{ orderId: "6b079c..." }` — 1 object JSON nhỏ |
+| Bảng dán phiếu kho | **Redis Queue** | Redis lưu danh sách các job đang chờ |
+| Nhân viên kho (kiểm hàng, đóng gói) | **Order Worker** | `orderWorker.js` — tự động lấy job ra xử lý |
+| Nhân viên CSKH (báo xác nhận đơn) | **Email Worker** | `emailWorker.js` — gửi email xác nhận |
 
 ---
 
@@ -84,7 +86,7 @@ await orderQueue.add('process-order', { orderId: order._id.toString() });
 //    ^^^^^^^^^^      ^^^^^^^^^^^^^    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 //    Cái bảng        Tên phiếu       Nội dung phiếu (chỉ cần ID)
 
-// 4. Trả lời khách NGAY — không chờ pha trà
+// 4. Trả lời khách NGAY — không chờ vào kho lấy đồ & đóng gói
 res.status(201).json({ success: true, data: order });
 // Lúc này order vẫn là "pending" — chưa xử lý xong
 // Nhưng khách đã nhận được response rồi!
@@ -123,7 +125,7 @@ const orderWorker = new Worker(
     // 2. Bắt đầu xử lý: pending → processing
     order.status = 'processing';
     await order.save();
-    // Giống nhân viên pha chế bắt đầu pha trà
+    // Giống nhân viên kho bắt đầu đi lấy áo/quần đúng size và kiểm hàng
 
     // 3. Giả lập xử lý (kiểm tra tồn kho, validate, ...)
     await new Promise((resolve) => setTimeout(resolve, 1000));
@@ -132,7 +134,7 @@ const orderWorker = new Worker(
     // 4. Xử lý xong: processing → completed
     order.status = 'completed';
     await order.save();
-    // Trà đã pha xong!
+    // Đã kiểm hàng và đóng gói xong!
 
     // 5. Dán 1 phiếu MỚI cho Email Worker
     await emailQueue.add('send-confirmation', {
@@ -142,7 +144,7 @@ const orderWorker = new Worker(
       totalAmount: order.totalAmount,        // 658000
       items: order.items,
     });
-    // Giống pha chế xong → ghi phiếu "giao cho bàn số 3"
+    // Giống đóng gói xong → dán phiếu báo CSKH "gửi email xác nhận đơn TMF-5DGTIE cho khách"
   },
 );
 ```
@@ -208,9 +210,9 @@ const emailWorker = new Worker(
 5. ❌ MẤT ĐƠN HÀNG
 ```
 
-Quay lại ví dụ trà sữa:
-- **Không có bảng phiếu**: Nhân viên pha chế nhớ trong đầu → nghỉ việc → quên hết → mất đơn
-- **Có bảng phiếu (Redis)**: Phiếu dán trên bảng → nhân viên mới vào → nhìn bảng → pha tiếp
+Quay lại ví dụ shop thời trang:
+- **Không có bảng phiếu**: Nhân viên kho chỉ nhớ đơn trong đầu → nghỉ đột xuất / hết ca → quên hết → mất đơn
+- **Có bảng phiếu (Redis)**: Phiếu đơn vẫn dán trên bảng kho → nhân viên ca sau vào → nhìn bảng → lấy hàng và đóng gói tiếp
 
 ---
 
