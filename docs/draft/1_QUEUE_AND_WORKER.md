@@ -56,6 +56,16 @@ Bây giờ ánh xạ sang code:
 | Nhân viên kho (kiểm hàng, đóng gói) | **Order Worker** | `orderWorker.js` — tự động lấy job ra xử lý |
 | Nhân viên CSKH (báo xác nhận đơn) | **Email Worker** | `emailWorker.js` — gửi email xác nhận |
 
+Áp dụng các thuật ngữ của hệ thống TMF vào đúng luồng trên:
+
+```
+Client đặt hàng → API Server nhận đơn → API Server ĐẨY JOB vào Redis Queue → API Server trả Response NGAY
+                                                      ↓ (order-processing)
+                                Order Worker TỰ LẤY JOB từ Redis Queue → Xử lý Order (pending → completed)
+                                                      ↓ (email-notification)
+                                Email Worker TỰ LẤY JOB từ Redis Queue → Gửi email xác nhận cho khách
+```
+
 ---
 
 ## Đi qua code thật — từng dòng
