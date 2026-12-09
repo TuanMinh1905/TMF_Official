@@ -24,6 +24,10 @@ TMF_Official/
 ├── docs/
 │   ├── SUMMARY.md            # File nay
 │   ├── CODE_RULES.md         # Quy tac code
+│   ├── RUN_PROJECT.md        # Huong dan chay du an
+│   ├── keyword/              # Tai lieu hoc 6 keyword (0_KEYWORDS_LEARNING.md, 1_QUEUE_AND_WORKER.md)
+│   ├── Isuess/               # So tay van de thuc te (PDF 12 bai + 3_VAN_DE_THUC_TE_THEO_KEYWORD.md)
+│   ├── 4Note/                # Ghi chu ca nhan (concepts, project_map, dev_notes)
 │   └── design/               # File design goc (V3 + V4)
 ├── packages/
 │   ├── client/               # Frontend React
@@ -218,3 +222,9 @@ npm run dev:client
 # Mongo Express (dev): http://localhost:8081
 # Redis Commander (dev): http://localhost:8082
 ```
+
+## Tai lieu hoc tap
+- `docs/keyword/0_KEYWORDS_LEARNING.md`: Muc tieu hoc 6 keyword backend (Infrastructure, Cron Job, Worker, Queue, Outbox Pattern, Sandbox).
+- `docs/keyword/1_QUEUE_AND_WORKER.md`: Giai thich chi tiet luong Queue & Worker theo vi du shop thoi trang TMF.
+- `docs/Isuess/1_TMF_12_van_de_khi_web_thoi_trang_dong_khach.pdf`: So tay 12 bai debug thuc hanh tren TMF.
+- `docs/Isuess/3_VAN_DE_THUC_TE_THEO_KEYWORD.md`: So tay 36 van de thuc te khi web dong nguoi dung theo 6 keyword (so do Mermaid, bang tong hop, goi y huong sua va lo trinh tu luyen).

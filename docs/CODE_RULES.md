@@ -104,3 +104,8 @@
 2. **Update SUMMARY.md**: Cap nhat tinh nang moi, thay doi cau truc
 3. **Update RuleButton**: Cap nhat rules.js neu co section/logic moi
 4. **Update CODE_RULES.md**: Bo sung rule moi neu can
+
+## 13. Quy uoc tai lieu
+- File tai lieu trong `docs/keyword/` va `docs/Isuess/` dat ten theo dang `N_TEN_FILE.md` voi so thu tu tang dan (VD: `0_KEYWORDS_LEARNING.md`, `3_VAN_DE_THUC_TE_THEO_KEYWORD.md`)
+- ID van de trong so tay dat theo tien to keyword (`INF-`, `CRON-`, `Q-`, `W-`, `OB-`, `SB-`) va tang tiep, KHONG danh so lai
+- Khi sua xong mot van de trong code, cap nhat cot `Trong TMF` thanh `Da sua` kem ma commit
