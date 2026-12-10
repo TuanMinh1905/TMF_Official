@@ -227,4 +227,4 @@ npm run dev:client
 - `docs/keyword/0_KEYWORDS_LEARNING.md`: Muc tieu hoc 6 keyword backend (Infrastructure, Cron Job, Worker, Queue, Outbox Pattern, Sandbox).
 - `docs/keyword/1_QUEUE_AND_WORKER.md`: Giai thich chi tiet luong Queue & Worker theo vi du shop thoi trang TMF.
 - `docs/Isuess/1_TMF_12_van_de_khi_web_thoi_trang_dong_khach.pdf`: So tay 12 bai debug thuc hanh tren TMF.
-- `docs/Isuess/3_VAN_DE_THUC_TE_THEO_KEYWORD.md`: So tay 36 van de thuc te khi web dong nguoi dung theo 6 keyword (so do Mermaid, bang tong hop, goi y huong sua va lo trinh tu luyen).
+- `docs/Isuess/3_VAN_DE_THUC_TE_THEO_KEYWORD.md`: So tay 36 van de thuc te khi web dong nguoi dung sap xep theo 5 chang uu tien (P0 -> P3) va chuoi nhan qua #01 -> #36 (so do Mermaid, bang tong hop, goi y huong sua va cach tu luyen).
