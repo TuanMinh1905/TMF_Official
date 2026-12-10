@@ -31,55 +31,55 @@ Tài liệu liên quan:
 
 ```mermaid
 flowchart TD
-    subgraph S1["Chang 1 - P0 Cap bach: Chan treo checkout, mat don va trung lap"]
+    subgraph S1["Chặng 1 - P0 Cấp bách: Chặn treo checkout, mất đơn và trùng lặp"]
         direction TB
-        N01["#01 Q-07: API treo khi Redis loi"] --> N02["#02 OB-01: Order va Outbox khong transaction"]
+        N01["#01 Q-07: API treo khi Redis lỗi"] --> N02["#02 OB-01: Order và Outbox không transaction"]
         N02 --> N03["#03 OB-02: Dual write API + Outbox"]
-        N03 --> N04["#04 Q-02: Day trung job thieu jobId"]
-        N04 --> N05["#05 W-01: Worker khong idempotent"]
-        N05 --> N06["#06 W-04: Shutdown khong close worker"]
-        N06 --> N07["#07 INF-01: Redis mat job khi restart"]
-        N07 --> N08["#08 OB-04: Outbox failed bi bo roi"]
+        N03 --> N04["#04 Q-02: Đẩy trùng job do thiếu jobId"]
+        N04 --> N05["#05 W-01: Worker không idempotent"]
+        N05 --> N06["#06 W-04: Shutdown không đóng worker"]
+        N06 --> N07["#07 INF-01: Redis mất job khi restart"]
+        N07 --> N08["#08 OB-04: Outbox failed bị bỏ rơi"]
     end
 
-    subgraph S2["Chang 2 - P1 Gap: Flash Sale va dong khach cung luc"]
+    subgraph S2["Chặng 2 - P1 Gấp: Flash Sale và đông khách cùng lúc"]
         direction TB
-        N09["#09 Q-01: Backlog vi concurrency 1"] --> N10["#10 W-05: Race condition am ton kho"]
-        N10 --> N11["#11 Q-06: Dao thu tu xu ly khi song song"]
-        N11 --> N12["#12 W-06: Goi ngoai khong timeout va rate limit"]
-        N12 --> N13["#13 Q-03: Poison message va bao retry"]
-        N13 --> N14["#14 Q-04: Mat dau job loi, thieu DLQ"]
-        N14 --> N15["#15 Q-05: Payload lon va du lieu cu"]
-        N15 --> N16["#16 INF-02: Redis het RAM, sai eviction"]
+        N09["#09 Q-01: Backlog vì concurrency 1"] --> N10["#10 W-05: Race condition âm tồn kho"]
+        N10 --> N11["#11 Q-06: Đảo thứ tự xử lý khi song song"]
+        N11 --> N12["#12 W-06: Gọi ngoài không timeout và rate limit"]
+        N12 --> N13["#13 Q-03: Poison message và bão retry"]
+        N13 --> N14["#14 Q-04: Mất dấu job lỗi, thiếu DLQ"]
+        N14 --> N15["#15 Q-05: Payload lớn và dữ liệu cũ"]
+        N15 --> N16["#16 INF-02: Redis hết RAM, sai eviction"]
     end
 
-    subgraph S3["Chang 3 - P1/P2 Quan trong: Tach Worker, Scale va Chong nghen DB"]
+    subgraph S3["Chặng 3 - P1/P2 Quan trọng: Tách Worker, Scale và Chống nghẽn DB"]
         direction TB
-        N17["#17 W-03: Worker chung process API"] --> N18["#18 W-02: Stalled job do tac vu nang CPU"]
-        N18 --> N19["#19 INF-06: State RAM va sai IP sau proxy"]
-        N19 --> N20["#20 CRON-01: Cron trung tren nhieu API"]
-        N20 --> N21["#21 OB-03: Nhieu relay nhat trung 1 Outbox"]
-        N21 --> N22["#22 INF-05: Can connection pool khi scale"]
-        N22 --> N23["#23 CRON-05: Cron quet toan bang khong limit"]
-        N23 --> N24["#24 OB-05: Bang Outbox phinh to va tre 30s"]
+        N17["#17 W-03: Worker chung process API"] --> N18["#18 W-02: Stalled job do tác vụ nặng CPU"]
+        N18 --> N19["#19 INF-06: State RAM và sai IP sau proxy"]
+        N19 --> N20["#20 CRON-01: Cron trùng trên nhiều API"]
+        N20 --> N21["#21 OB-03: Nhiều relay nhặt trùng 1 Outbox"]
+        N21 --> N22["#22 INF-05: Cạn connection pool khi scale"]
+        N22 --> N23["#23 CRON-05: Cron quét toàn bảng không limit"]
+        N23 --> N24["#24 OB-05: Bảng Outbox phình to và trễ 30s"]
     end
 
-    subgraph S4["Chang 4 - P2 Van hanh Production: Bao mat ha tang va Cron ben bi"]
+    subgraph S4["Chặng 4 - P2 Vận hành Production: Bảo mật hạ tầng và Cron bền bỉ"]
         direction TB
-        N25["#25 INF-04: Lo cong DB, Redis khong mat khau"] --> N26["#26 INF-07: Lech config va fallback ngam"]
-        N26 --> N27["#27 INF-03: Khoi dong sai thu tu, thieu healthcheck"]
-        N27 --> N28["#28 CRON-04: Lech mui gio UTC voi gio VN"]
-        N28 --> N29["#29 CRON-02: Cron chay chong luot truoc"]
-        N29 --> N30["#30 CRON-03: Lo lich khi tat server/deploy"]
-        N30 --> N31["#31 CRON-06: Cron chet im lang, thieu alert"]
+        N25["#25 INF-04: Lộ cổng DB, Redis không mật khẩu"] --> N26["#26 INF-07: Lệch config và fallback ngầm"]
+        N26 --> N27["#27 INF-03: Khởi động sai thứ tự, thiếu healthcheck"]
+        N27 --> N28["#28 CRON-04: Lệch múi giờ UTC với giờ VN"]
+        N28 --> N29["#29 CRON-02: Cron chạy chồng lượt trước"]
+        N29 --> N30["#30 CRON-03: Lỡ lịch khi tắt server/deploy"]
+        N30 --> N31["#31 CRON-06: Cron chết im lặng, thiếu cảnh báo"]
     end
 
-    subgraph S5["Chang 5 - P2/P3 Moi truong thu nghiem va Kiem thu an toan"]
+    subgraph S5["Chặng 5 - P2/P3 Môi trường thử nghiệm và Kiểm thử an toàn"]
         direction TB
-        N32["#32 SB-02: Sandbox chi chan HTTP, cron/worker van ghi"] --> N33["#33 SB-01: Sandbox dung chung DB va Redis"]
-        N33 --> N34["#34 SB-03: Side effect that lot tu moi truong test"]
-        N34 --> N35["#35 SB-04: Copy du lieu PII that sang sandbox"]
-        N35 --> N36["#36 SB-05: Dev/sandbox lech cau hinh production"]
+        N32["#32 SB-02: Sandbox chỉ chặn HTTP, cron/worker vẫn ghi"] --> N33["#33 SB-01: Sandbox dùng chung DB và Redis"]
+        N33 --> N34["#34 SB-03: Side effect thật lọt từ môi trường test"]
+        N34 --> N35["#35 SB-04: Copy dữ liệu PII thật sang sandbox"]
+        N35 --> N36["#36 SB-05: Dev/sandbox lệch cấu hình production"]
     end
 
     N08 --> N09
@@ -94,19 +94,19 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    C["Client - Trinh duyet"] -->|"INF-06 Rate limit & IP sai sau proxy"| API["API Server Express - INF-07, W-03, SB-02"]
-    API -->|"OB-01 Khong Transaction"| MDB["MongoDB Order + Outbox - INF-04, INF-05"]
-    API -->|"Q-02 Trung job, Q-07 Treo khi Redis loi"| RQ1["Redis Queue order-processing - INF-01, INF-02, Q-04"]
-    RQ1 -->|"W-02 Stalled, W-05 Race ton kho"| OW["Order Worker - W-01, W-03, W-04"]
-    OW -->|"Q-05 Payload lon, Q-06 Dao thu tu"| RQ2["Redis Queue email-notification - Q-01, Q-03"]
-    RQ2 -->|"W-06 Khong timeout / rate limit"| EW["Email Worker - W-01, W-04"]
+    C["Client - Trình duyệt"] -->|"INF-06 Rate limit & IP sai sau proxy"| API["API Server Express - INF-07, W-03, SB-02"]
+    API -->|"OB-01 Không Transaction"| MDB["MongoDB Order + Outbox - INF-04, INF-05"]
+    API -->|"Q-02 Trùng job, Q-07 Treo khi Redis lỗi"| RQ1["Redis Queue order-processing - INF-01, INF-02, Q-04"]
+    RQ1 -->|"W-02 Stalled, W-05 Race tồn kho"| OW["Order Worker - W-01, W-03, W-04"]
+    OW -->|"Q-05 Payload lớn, Q-06 Đảo thứ tự"| RQ2["Redis Queue email-notification - Q-01, Q-03"]
+    RQ2 -->|"W-06 Không timeout / rate limit"| EW["Email Worker - W-01, W-04"]
 
-    CR1["Outbox Processor 30s - CRON-01, CRON-05, OB-03, OB-04"] -->|"OB-02, Q-02 Day lai trung"| RQ1
-    CR1 -.->|"Quet pending"| MDB
-    CR2["Abandoned Cart & Daily Report - CRON-02, CRON-03, CRON-04, CRON-06"] -.->|"Doc / ghi dinh ky"| MDB
+    CR1["Outbox Processor 30s - CRON-01, CRON-05, OB-03, OB-04"] -->|"OB-02, Q-02 Đẩy lại trùng"| RQ1
+    CR1 -.->|"Quét pending"| MDB
+    CR2["Abandoned Cart & Daily Report - CRON-02, CRON-03, CRON-04, CRON-06"] -.->|"Đọc / ghi định kỳ"| MDB
 
-    SB["Sandbox Mode - SB-01, SB-02, SB-03, SB-04, SB-05"] -.->|"Dung chung DB & Redis"| API
-    SB -.->|"Cron & Worker van chay"| CR2
+    SB["Sandbox Mode - SB-01, SB-02, SB-03, SB-04, SB-05"] -.->|"Dùng chung DB & Redis"| API
+    SB -.->|"Cron & Worker vẫn chạy"| CR2
 ```
 
 ---
