@@ -1,16 +1,38 @@
 # Queue & Worker — Giải thích chi tiết
 
+> [!CAUTION]
+> **🚨 VẤN ĐỀ CẦN GIẢI QUYẾT (Trước Giai đoạn 2)**
+>
+> - **Nghẽn cổ chai (Blocking):** Thu ngân vừa nhận đơn, vừa tự vào kho lấy đồ/đóng gói, vừa nhắn tin khách → **10 khách mua cùng lúc thì khách thứ 10 phải đứng chờ 9 đơn trước xong**.
+> - **Đơn bị treo & không gửi email:** Trong code cũ, `Order` tạo xong với `status: pending` rồi **để im mãi mãi** — không có tiến trình nào xử lý sang `completed` và không có email xác nhận nào được gửi.
+
+---
+
+> [!TIP]
+> **✅ GIẢI PHÁP (Giai đoạn 2: Queue & Worker)**
+>
+> Tách việc **nhận đơn** (`orderController.js` đẩy job vào **Redis Queue** rồi trả response ngay trong vài millisecond) khỏi việc **xử lý nặng** (**Order Worker** xử lý đơn `pending → completed`, **Email Worker** gửi email xác nhận chạy ngầm ở background).
+
+---
+
 ## Ví dụ thực tế: Shop bán hàng thời trang
 
 Hãy tưởng tượng bạn mở **shop bán hàng thời trang** (giống như TMF — bán áo thun, sơ mi, quần jeans, hoodie...):
 
-### Cách 1: Không có Queue (trước Giai đoạn 2)
+### ❌ Vấn đề khi KHÔNG có Queue (trước Giai đoạn 2)
 
 ```
-Khách đặt mua → Thu ngân nhận đơn → Thu ngân TỰ VÀO KHO lấy đồ, kiểm size & đóng gói → Thu ngân nhắn tin báo khách → Thu ngân quay lại tiếp khách tiếp
+Khách đặt mua
+  → Thu ngân nhận đơn
+  → Thu ngân TỰ VÀO KHO lấy đồ, kiểm size & đóng gói
+  → Thu ngân tự nhắn tin báo khách
+  → Mới quay lại tiếp khách tiếp theo ❌
 ```
 
-**Vấn đề:** Thu ngân vừa nhận đơn, vừa chạy vào kho tìm đúng mẫu/size, gấp đồ đóng gói, vừa nhắn tin xác nhận cho khách. Nếu có 10 khách đặt mua cùng lúc (ví dụ đợt sale), khách thứ 10 phải **chờ 9 đơn trước đóng gói xong** mới được nhận đơn.
+> [!CAUTION]
+> **Tại sao cách này chết khi đông khách?**
+>
+> Thu ngân vừa nhận đơn, vừa chạy vào kho tìm đúng mẫu/size, gấp đồ đóng gói, vừa nhắn tin xác nhận cho khách. Nếu có **10 khách đặt mua cùng lúc** (ví dụ đợt sale), khách thứ 10 phải **chờ 9 đơn trước đóng gói xong** mới được nhận đơn.
 
 Đây chính là code **trước đây** của bạn:
 
@@ -30,11 +52,11 @@ export async function createOrder(req, res, next) {
 ```
 
 > [!WARNING]
-> Trước Giai đoạn 2: Order được tạo với `status: pending` rồi **để đó**. Không có code nào chuyển nó thành `completed`. Không có email nào được gửi.
+> Tóm lại: Trước Giai đoạn 2, `Order` tạo với `status: pending` rồi **để đó**. Không có code nào chuyển sang `completed` và không có email nào được gửi.
 
 ---
 
-### Cách 2: Có Queue (sau Giai đoạn 2)
+### ✅ Giải pháp khi CÓ Queue & Worker (sau Giai đoạn 2)
 
 ```
 Khách đặt mua → Thu ngân nhận đơn → Thu ngân DÁN PHIẾU lên bảng kho → Thu ngân tiếp khách tiếp NGAY
@@ -44,7 +66,8 @@ Khách đặt mua → Thu ngân nhận đơn → Thu ngân DÁN PHIẾU lên b�
                               Nhân viên CSKH TỰ LẤY PHIẾU báo xong → Gửi email xác nhận cho khách
 ```
 
-**Lợi ích:** Thu ngân chỉ việc nhận đơn + dán phiếu lên bảng. Khách thứ 10 được xác nhận đặt hàng gần như ngay lập tức. Việc lấy đồ trong kho, đóng gói và gửi thông báo diễn ra **song song** ở phía sau.
+> [!TIP]
+> **Lợi ích:** Thu ngân chỉ việc nhận đơn + dán phiếu lên bảng. Khách thứ 10 được xác nhận đặt hàng gần như ngay lập tức. Việc lấy đồ trong kho, đóng gói và gửi thông báo diễn ra **song song** ở phía sau.
 
 Bây giờ ánh xạ sang code:
 

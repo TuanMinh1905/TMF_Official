@@ -1,23 +1,40 @@
 # Cron Job & Outbox — Giải thích chi tiết
 
+> [!CAUTION]
+> **🚨 3 VẤN ĐỀ CẦN GIẢI QUYẾT (Trước Giai đoạn 3)**
+>
+> 1. **Redis sập = Đơn kẹt `pending` mãi mãi:** Thu ngân đã lưu `Order` vào MongoDB nhưng `orderQueue.add()` lỗi → không có ai đẩy lại job khi Redis sống lại.
+> 2. **Giỏ hàng bỏ quên không ai nhắc:** Khách cho hàng vào giỏ rồi thoát ra → không có quy trình tự động phát hiện giỏ > 30 phút chưa thanh toán.
+> 3. **Không có báo cáo định kỳ:** Không có cơ chế tự động chốt đơn, tính doanh thu và top sản phẩm bán chạy.
+
+---
+
+> [!TIP]
+> **✅ GIẢI PHÁP (Giai đoạn 3: Cron Job & Outbox)**
+>
+> Dùng **Outbox Pattern + Outbox Processor (30s)** làm sổ dự phòng tự cứu đơn khi Redis bật lại, kết hợp **Abandoned Cart Cron (60s)** và **Daily Report Cron (2 phút) → Report Queue → Report Worker**.
+
+---
+
 ## Ví dụ thực tế: Shop bán hàng thời trang (tiếp nối Giai đoạn 2)
 
 Ở Giai đoạn 2, **shop thời trang TMF** đã có Thu ngân (`API Server`), Bảng dán phiếu (`Redis Queue`), Nhân viên kho (`Order Worker`) và Nhân viên CSKH (`Email Worker`).
 
 Nhưng vận hành thực tế một thời gian, shop lại gặp **3 vấn đề mới**:
 
-### Cách 1: Không có Cron Job & Outbox (trước Giai đoạn 3)
+### ❌ 3 Vấn đề khi KHÔNG có Cron Job & Outbox (trước Giai đoạn 3)
 
-```
-1. Khách đặt mua → Thu ngân ghi đơn → Bảng dán phiếu (Redis) bị RƠT / MẤT ĐIỆN!
-   → Thu ngân không dán phiếu được → Đơn hàng nằm im "pending" MÃI MÃI ❌
-
-2. Khách vào shop nhặt 3 cái áo vào giỏ → Có việc bận bỏ đi luôn
-   → Không có ai đi kiểm tra giỏ hàng bỏ quên để nhắn nhắc khách ❌
-
-3. Hết ngày (hoặc sau 2 phút demo) → Chủ shop hỏi: "Hôm nay bán được bao nhiêu đơn, áo nào bán chạy nhất?"
-   → Không có ai tự động chốt sổ và tổng hợp báo cáo ❌
-```
+> [!CAUTION]
+> **Chuyện gì xảy ra nếu thiếu Giai đoạn 3?**
+>
+> 1. **Tình huống:** Khách đặt mua → Thu ngân ghi đơn → Bảng dán phiếu (`Redis`) bị **RỚT / MẤT ĐIỆN**!
+>    → **Hậu quả:** Thu ngân không dán phiếu được → **Đơn hàng nằm im `"pending"` MÃI MÃI**, dù Redis bật lại cũng không ai biết để xử lý.
+>
+> 2. **Tình huống:** Khách vào shop nhặt 3 cái áo vào giỏ → Có việc bận bỏ đi luôn.
+>    → **Hậu quả:** **Không có ai đi kiểm tra giỏ hàng bỏ quên** để ghi nhận và nhắn nhắc khách quay lại mua.
+>
+> 3. **Tình huống:** Hết ngày (hoặc sau 2 phút demo) → Chủ shop hỏi: *"Hôm nay bán được bao nhiêu đơn, áo nào bán chạy nhất?"*
+>    → **Hậu quả:** **Không có ai tự động chốt sổ** và tổng hợp báo cáo doanh thu.
 
 Đây chính là đoạn code **ở cuối Giai đoạn 2** trong `orderController.js`:
 
@@ -43,12 +60,9 @@ export async function createOrder(req, res, next) {
 }
 ```
 
-> [!WARNING]
-> Trước Giai đoạn 3: Bảng `Outbox` được ghi lại lúc tạo đơn nhưng **chưa có ai đọc nó**. Nếu Redis chết đúng lúc khách bấm "Đặt hàng", đơn hàng vẫn được lưu vào MongoDB nhưng bị **kẹt vĩnh viễn** ở `pending`. Đồng thời, giỏ hàng bỏ quên và báo cáo ngày cũng chưa có bộ máy tự động chạy định kỳ.
-
 ---
 
-### Cách 2: Có Cron Job & Outbox (sau Giai đoạn 3)
+### ✅ Giải pháp khi CÓ Cron Job & Outbox (sau Giai đoạn 3)
 
 Shop tuyển thêm **3 quy trình tự động** chạy theo đồng hồ hẹn giờ (**Cron Job**) kết hợp với **Cuốn Sổ Dự Phòng (Outbox)**:
 
@@ -71,7 +85,8 @@ Luồng 3 (Báo cáo doanh thu định kỳ):
         → Kế toán (Report Worker) tổng hợp đơn, doanh thu, top 5 sản phẩm ✅
 ```
 
-**Lợi ích:** Dù Redis có sập giữa chừng, không một đơn hàng nào bị bỏ sót. Mọi tác vụ định kỳ (quét giỏ bỏ quên, chốt báo cáo) tự động chạy ngầm đúng nhịp mà không cần con người bấm tay.
+> [!TIP]
+> **Lợi ích:** Dù Redis có sập giữa chừng, không một đơn hàng nào bị bỏ sót. Mọi tác vụ định kỳ (quét giỏ bỏ quên, chốt báo cáo) tự động chạy ngầm đúng nhịp mà không cần con người bấm tay.
 
 Bây giờ ánh xạ sang code:
 
@@ -547,3 +562,4 @@ Quay lại ví dụ shop thời trang:
 
 5. **Biến cờ `isScanning` (trong Outbox Processor) và `isChecking` (trong Abandoned Cart Cron) dùng để làm gì?**
    → ✅ Để **chống chạy chồng chéo (overlap)**. Nếu database chậm khiến lần quét trước mất hơn 30 giây (hoặc 60 giây) chưa xong, lần hẹn giờ tiếp theo thấy cờ đang `true` sẽ `return` ngay, tránh 2 vòng quét xử lý trùng cùng 1 bản ghi.
+
