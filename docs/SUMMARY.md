@@ -25,7 +25,7 @@ TMF_Official/
 │   ├── SUMMARY.md            # File nay
 │   ├── CODE_RULES.md         # Quy tac code
 │   ├── RUN_PROJECT.md        # Huong dan chay du an
-│   ├── keyword/              # Tai lieu hoc 6 keyword (0_KEYWORDS_LEARNING.md, 1_QUEUE_AND_WORKER.md, 2_CRON_JOB_AND_OUTBOX.md, 3_SANDBOX_AND_INFRA.md)
+│   ├── keyword/              # Tai lieu hoc 6 keyword (0_KEYWORDS_LEARNING.md, 1_QUEUE_AND_WORKER.md, 2_CRON_JOB_AND_OUTBOX.md, 3_SANDBOX_AND_INFRA.md, 4_ADMIN_DASHBOARD.md)
 │   ├── Isuess/               # So tay van de thuc te (PDF 12 bai + 3_VAN_DE_THUC_TE_THEO_KEYWORD.md)
 │   ├── 4Note/                # Ghi chu ca nhan (concepts, project_map, dev_notes)
 │   └── design/               # File design goc (V3 + V4)
@@ -228,5 +228,6 @@ npm run dev:client
 - `docs/keyword/1_QUEUE_AND_WORKER.md`: Giai thich chi tiet luong Queue & Worker theo vi du shop thoi trang TMF.
 - `docs/keyword/2_CRON_JOB_AND_OUTBOX.md`: Giai thich chi tiet luong Cron Job & Outbox (Outbox Processor, Abandoned Cart, Daily Report) theo vi du shop thoi trang TMF.
 - `docs/keyword/3_SANDBOX_AND_INFRA.md`: Giai thich chi tiet Giai doan 4 Sandbox & Infra (Request Logger, Rate Limiter, Sandbox Mode, Graceful Shutdown, Docker Compose Profiles) theo vi du shop thoi trang TMF.
+- `docs/keyword/4_ADMIN_DASHBOARD.md`: Giai thich chi tiet luong Admin Dashboard (Giai doan 5: 4 tabs, adminStore, Stats API, OrderTable, ProductTable, SystemPanel) theo vi du shop thoi trang TMF.
 - `docs/Isuess/1_TMF_12_van_de_khi_web_thoi_trang_dong_khach.pdf`: So tay 12 bai debug thuc hanh tren TMF.
 - `docs/Isuess/3_VAN_DE_THUC_TE_THEO_KEYWORD.md`: So tay 36 van de thuc te khi web dong nguoi dung sap xep theo 5 chang uu tien (P0 -> P3) va chuoi nhan qua #01 -> #36 (so do Mermaid, bang tong hop, goi y huong sua va cach tu luyen).
