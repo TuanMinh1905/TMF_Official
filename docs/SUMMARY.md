@@ -25,9 +25,11 @@ TMF_Official/
 │   ├── SUMMARY.md            # File nay
 │   ├── CODE_RULES.md         # Quy tac code
 │   ├── RUN_PROJECT.md        # Huong dan chay du an
-│   ├── keyword/              # Tai lieu hoc 6 keyword (0_KEYWORDS_LEARNING.md, 1_QUEUE_AND_WORKER.md, 2_CRON_JOB_AND_OUTBOX.md, 3_SANDBOX_AND_INFRA.md, 4_ADMIN_DASHBOARD.md)
-│   ├── Isuess/               # So tay van de thuc te (PDF 12 bai + 3_VAN_DE_THUC_TE_THEO_KEYWORD.md)
-│   ├── 4Note/                # Ghi chu ca nhan (concepts, project_map, dev_notes)
+│   ├── Issues_Target/        # Tai lieu muc tieu hoc 6 keyword va so tay van de thuc te
+│   │   ├── Target/           # 0_KEYWORDS_LEARNING.md, 2_QUEUE_AND_WORKER.md, ...
+│   │   └── Isuess/           # 1_TMF_12_van_de_khi_web_thoi_trang_dong_khach.pdf, 3_VAN_DE_THUC_TE_THEO_KEYWORD.md
+│   ├── Issue_Solution/       # Bao cao tai hien loi thuc te (raw terminal output) & giai phap tung van de
+│   │   └── 2_QUEUE_AND_WORKER/ # README.md + ISSUE_2_1..2_3 (Queue & Worker)
 │   └── design/               # File design goc (V3 + V4)
 ├── packages/
 │   ├── client/               # Frontend React
@@ -88,6 +90,7 @@ TMF_Official/
 │       │       ├── errorHandler.js
 │       │       ├── rateLimiter.js      # [GD4] In-memory rate limiter
 │       │       └── requestLogger.js    # [GD4] Dev request logger
+│       ├── scripts/          # Script tai hien loi & kiem chung giai phap (VD: repro-issue2-no-queue.js)
 │       └── seed/             # Seed 8 san pham
 ```
 
@@ -224,10 +227,11 @@ npm run dev:client
 ```
 
 ## Tai lieu hoc tap
-- `docs/keyword/0_KEYWORDS_LEARNING.md`: Muc tieu hoc 6 keyword backend (Infrastructure, Cron Job, Worker, Queue, Outbox Pattern, Sandbox).
-- `docs/keyword/1_QUEUE_AND_WORKER.md`: Giai thich chi tiet luong Queue & Worker theo vi du shop thoi trang TMF.
-- `docs/keyword/2_CRON_JOB_AND_OUTBOX.md`: Giai thich chi tiet luong Cron Job & Outbox (Outbox Processor, Abandoned Cart, Daily Report) theo vi du shop thoi trang TMF.
-- `docs/keyword/3_SANDBOX_AND_INFRA.md`: Giai thich chi tiet Giai doan 4 Sandbox & Infra (Request Logger, Rate Limiter, Sandbox Mode, Graceful Shutdown, Docker Compose Profiles) theo vi du shop thoi trang TMF.
-- `docs/keyword/4_ADMIN_DASHBOARD.md`: Giai thich chi tiet luong Admin Dashboard (Giai doan 5: 4 tabs, adminStore, Stats API, OrderTable, ProductTable, SystemPanel) theo vi du shop thoi trang TMF.
-- `docs/Isuess/1_TMF_12_van_de_khi_web_thoi_trang_dong_khach.pdf`: So tay 12 bai debug thuc hanh tren TMF.
-- `docs/Isuess/3_VAN_DE_THUC_TE_THEO_KEYWORD.md`: So tay 36 van de thuc te khi web dong nguoi dung sap xep theo 5 chang uu tien (P0 -> P3) va chuoi nhan qua #01 -> #36 (so do Mermaid, bang tong hop, goi y huong sua va cach tu luyen).
+- `docs/Issues_Target/Target/0_KEYWORDS_LEARNING.md`: Muc tieu hoc 6 keyword backend (Infrastructure, Cron Job, Worker, Queue, Outbox Pattern, Sandbox).
+- `docs/Issues_Target/Target/2_QUEUE_AND_WORKER.md`: Giai thich chi tiet luong Queue & Worker theo vi du shop thoi trang TMF.
+- `docs/Issues_Target/Target/3_CRON_JOB_AND_OUTBOX.md`: Giai thich chi tiet luong Cron Job & Outbox (Outbox Processor, Abandoned Cart, Daily Report) theo vi du shop thoi trang TMF.
+- `docs/Issues_Target/Target/4_SANDBOX_AND_INFRA.md`: Giai thich chi tiet Giai doan 4 Sandbox & Infra (Request Logger, Rate Limiter, Sandbox Mode, Graceful Shutdown, Docker Compose Profiles) theo vi du shop thoi trang TMF.
+- `docs/Issues_Target/Target/5_ADMIN_DASHBOARD.md`: Giai thich chi tiet luong Admin Dashboard (Giai doan 5: 4 tabs, adminStore, Stats API, OrderTable, ProductTable, SystemPanel) theo vi du shop thoi trang TMF.
+- `docs/Issues_Target/Isuess/1_TMF_12_van_de_khi_web_thoi_trang_dong_khach.pdf`: So tay 12 bai debug thuc hanh tren TMF.
+- `docs/Issues_Target/Isuess/3_VAN_DE_THUC_TE_THEO_KEYWORD.md`: So tay 36 van de thuc te khi web dong nguoi dung sap xep theo 5 chang uu tien (P0 -> P3) va chuoi nhan qua #01 -> #36 (so do Mermaid, bang tong hop, goi y huong sua va cach tu luyen).
+- `docs/Issue_Solution/2_QUEUE_AND_WORKER/README.md`: Bao cao tung step tai hien loi thuc te tren terminal + huong fix & retest cho Van de 2 (Queue & Worker).

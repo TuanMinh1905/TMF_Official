@@ -106,6 +106,8 @@
 4. **Update CODE_RULES.md**: Bo sung rule moi neu can
 
 ## 13. Quy uoc tai lieu
-- File tai lieu trong `docs/keyword/` va `docs/Isuess/` dat ten theo dang `N_TEN_FILE.md` voi so thu tu tang dan (VD: `0_KEYWORDS_LEARNING.md`, `3_VAN_DE_THUC_TE_THEO_KEYWORD.md`)
+- File tai lieu trong `docs/Issues_Target/Target/` va `docs/Issues_Target/Isuess/` dat ten theo dang `N_TEN_FILE.md` voi so thu tu tang dan (VD: `0_KEYWORDS_LEARNING.md`, `3_VAN_DE_THUC_TE_THEO_KEYWORD.md`)
+- Bao cao tai hien loi thuc te va giai phap dat trong `docs/Issue_Solution/<N>_<CHU_DE>/` gom `README.md` va tung file `ISSUE_<N>_<STT>_<TEN_LOI>.md` (kem raw terminal output thuc te va cac step test)
+- Script tai hien loi va test doi chung giai phap dat trong `packages/server/scripts/`
 - ID van de trong so tay dat theo tien to keyword (`INF-`, `CRON-`, `Q-`, `W-`, `OB-`, `SB-`) va tang tiep, KHONG danh so lai
 - Khi sua xong mot van de trong code, cap nhat cot `Trong TMF` thanh `Da sua` kem ma commit
