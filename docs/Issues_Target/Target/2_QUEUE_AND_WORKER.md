@@ -17,7 +17,7 @@ Hãy tưởng tượng bạn mở **shop bán hàng thời trang** (giống như
 >   → Thu ngân quay lại tiếp khách tiếp ❌
 > ```
 >
-> Thu ngân vừa nhận đơn, vừa chạy vào kho tìm đúng mẫu/size, gấp đồ đóng gói, vừa nhắn tin xác nhận cho khách. Nếu có **10 khách đặt mua cùng lúc** (ví dụ đợt sale), khách thứ 10 phải **chờ 9 đơn trước đóng gói xong** mới được nhận đơn.
+> Thu ngân vừa nhận đơn, vừa chạy vào kho tìm đúng mẫu/size, gấp đồ đóng gói, vừa nhắn tin xác nhận cho khách. Nếu có **10 khách đặt mua cùng lúc** (ví dụ đợt sale), khách thứ 10 phải **chờ 9 đơn trước đóng gói xong** mới được nhận đơn. Và nếu 1000 khách mua cùng lúc thì còn toang nữa
 
 Đây chính là code **trước đây** của bạn:
 

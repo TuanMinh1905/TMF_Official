@@ -446,3 +446,4 @@ Quay lại ví dụ shop thời trang:
 
 5. **Nếu bật chế độ `SANDBOX_MODE=true` (Giai đoạn 4), trang `/admin` có xem được bình thường không?**
    → ✅ Có. Cả 4 API mà `adminStore` gọi (`/api/stats/dashboard`, `/api/orders`, `/api/products`, `/api/stats/outbox`) đều dùng phương thức `GET`, trong khi `Sandbox Mode` chỉ chặn các thao tác ghi (`POST`, `PUT`, `DELETE`).
+
