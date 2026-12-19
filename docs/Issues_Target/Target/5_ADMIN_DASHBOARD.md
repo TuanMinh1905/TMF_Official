@@ -191,7 +191,7 @@ export async function getDashboardStats(_req, res, next) {
         { $match: { status: { $ne: 'cancelled' } } },
         { $group: { _id: null, total: { $sum: '$totalAmount' } } },
       ]),
-      // 4. Đếm số lượng đơn theo từng trạng thái (pending, processing, completed, cancelled)
+      // 4. Đếm số lượng đơn theo từng trạng thái (pending, processing, shipping, completed, cancelled)
       Order.aggregate([
         { $group: { _id: '$status', count: { $sum: 1 } } },
       ]),
@@ -199,11 +199,11 @@ export async function getDashboardStats(_req, res, next) {
       Order.find()
         .sort({ createdAt: -1 })
         .limit(10)
-        .select('orderNumber customerName customerEmail totalAmount status createdAt items'),
+        .select('orderNumber customerName customerEmail customerPhone shippingAddress paymentMethod emailSent totalAmount status createdAt items'),
     ]);
 
     const revenue = revenueAgg[0]?.total || 0;
-    const ordersByStatus = { pending: 0, processing: 0, completed: 0, cancelled: 0 };
+    const ordersByStatus = { pending: 0, processing: 0, shipping: 0, completed: 0, cancelled: 0 };
 
     for (const row of statusAgg) {
       if (row._id && row._id in ordersByStatus) {
@@ -264,7 +264,7 @@ const totalProducts = stats?.totalProducts ?? products.length;
 const totalOrders = stats?.totalOrders ?? orders.length;
 const revenue = stats?.revenue ?? 0;
 const ordersByStatus = stats?.ordersByStatus || {
-  pending: 0, processing: 0, completed: 0, cancelled: 0,
+  pending: 0, processing: 0, shipping: 0, completed: 0, cancelled: 0,
 };
 const completedOrders = ordersByStatus.completed ?? 0;
 
@@ -300,6 +300,7 @@ Không giống bảng `compact` ở Tab Tổng quan, ở Tab **Đơn hàng**, `O
 const STATUS_META = {
   pending:    { label: 'Chờ xử lý',  badgeClass: 'bg-yellow-100 text-yellow-800 border border-yellow-300' },
   processing: { label: 'Đang xử lý', badgeClass: 'bg-blue-100 text-blue-800 border border-blue-300' },
+  shipping:   { label: 'Đang giao',  badgeClass: 'bg-amber-100 text-amber-800 border border-amber-300' },
   completed:  { label: 'Hoàn thành', badgeClass: 'bg-green-100 text-green-800 border border-green-300' },
   cancelled:  { label: 'Đã hủy',     badgeClass: 'bg-red-100 text-red-800 border border-red-300' },
 };
@@ -390,7 +391,7 @@ Quay lại ví dụ shop thời trang:
 
 ### Cách tự test ngay trên máy bạn
 
-1. Khởi động MongoDB + Redis (`docker-compose up -d`), backend (`npm run dev:server`) và frontend (`npm run dev:client`).
+1. Khởi động MongoDB (ở Baseline V1 `ENABLE_ASYNC_INFRA=false` chưa cần Redis; nếu bật `ENABLE_ASYNC_INFRA=true` thì chạy `docker-compose up -d`), backend (`npm run dev:server`) và frontend (`npm run dev:client`).
 2. Mở trình duyệt vào `http://localhost:3000/admin` (hoặc bấm nút `⚙ Admin` trên thanh điều hướng).
 3. Mở thêm một tab trình duyệt khác ở `http://localhost:3000`, thêm sản phẩm vào giỏ rồi **Đặt hàng**.
 4. Quay lại tab `/admin`, bấm nút **`↻ Làm mới dữ liệu`** ở góc phải trên:

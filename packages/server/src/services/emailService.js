@@ -5,10 +5,20 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /**
  * Gui email xac nhan don hang (gia lap bang console.log trong Baseline V1).
  * Co do tre co the cau hinh qua ORDER_PROCESS_DELAY_MS de mo phong tac vu ngoai.
+ * Co the dat SIMULATE_EMAIL_ERROR=true de tai hien loi SMTP sap trong bai test.
  */
 export async function sendOrderConfirmationEmail(order) {
-  if (config.orderProcessDelayMs > 0) {
-    await sleep(config.orderProcessDelayMs);
+  const delayMs =
+    process.env.ORDER_PROCESS_DELAY_MS !== undefined
+      ? parseInt(process.env.ORDER_PROCESS_DELAY_MS, 10)
+      : config.orderProcessDelayMs;
+
+  if (Number.isFinite(delayMs) && delayMs > 0) {
+    await sleep(delayMs);
+  }
+
+  if (process.env.SIMULATE_EMAIL_ERROR === 'true') {
+    throw new Error('SMTP connection timeout (503 Service Unavailable)');
   }
 
   const formattedAmount = new Intl.NumberFormat('vi-VN').format(order.totalAmount || 0);
@@ -33,4 +43,3 @@ export async function sendOrderConfirmationEmail(order) {
 
   return { sent: true, sentAt: new Date() };
 }
-

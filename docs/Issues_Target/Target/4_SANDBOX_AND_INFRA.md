@@ -38,6 +38,7 @@ app.use(express.json());
 // ❌ Không có rateLimiter → ai spam cũng nhận hết
 // ❌ Không có sandboxMiddleware → chế độ demo vẫn cho ghi thẳng vào DB
 
+app.use('/api/auth', authRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/cart', cartRoutes);
 app.use('/api/orders', orderRoutes);
@@ -70,7 +71,7 @@ Luồng 1 (3 lớp gác cổng mọi Request vào API):
     → [1] Camera cửa ra vào (requestLogger): ghi METHOD, đường dẫn, status, ms
     → [2] Bảo vệ đếm lượt (rateLimiter): tối đa 100 request/phút/IP (vượt → 429)
     → [3] Chế độ trưng bày (sandboxMiddleware): nếu SANDBOX_MODE=true → chỉ cho GET (ghi → 403)
-    → Vào quầy xử lý (/api/products, /api/cart, /api/orders, /api/stats) ✅
+    → Vào quầy xử lý (/api/auth, /api/products, /api/cart, /api/orders, /api/stats) ✅
 
 Luồng 2 (Docker Compose Profiles — tách công cụ soi kho lúc dev):
   Chạy bình thường (docker:up):      chỉ bật MongoDB + Redis (nhẹ, gọn)
@@ -137,6 +138,7 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
+app.use('/api/auth', authRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/cart', cartRoutes);
 app.use('/api/orders', orderRoutes);

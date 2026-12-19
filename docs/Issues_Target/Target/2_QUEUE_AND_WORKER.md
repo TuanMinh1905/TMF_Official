@@ -4,40 +4,48 @@
 
 Hãy tưởng tượng bạn mở **shop bán hàng thời trang** (giống như TMF — bán áo thun, sơ mi, quần jeans, hoodie...):
 
-### Cách 1: Không có Queue (trước Giai đoạn 2)
+### Cách 1: Không có Queue (Baseline V1 — xử lý đồng bộ trong API)
 
 > [!CAUTION]
 > **🚨 VẤN ĐỀ:**
 >
 > ```
 > Khách đặt mua
->   → Thu ngân nhận đơn
+>   → Thu ngân nhận đơn & trừ tồn kho
 >   → Thu ngân TỰ VÀO KHO lấy đồ, kiểm size & đóng gói
->   → Thu ngân nhắn tin báo khách
->   → Thu ngân quay lại tiếp khách tiếp ❌
+>   → Thu ngân tự gửi email xác nhận cho khách (chờ SMTP xong)
+>   → Thu ngân mới quay lại tiếp khách tiếp ❌
 > ```
 >
-> Thu ngân vừa nhận đơn, vừa chạy vào kho tìm đúng mẫu/size, gấp đồ đóng gói, vừa nhắn tin xác nhận cho khách. Nếu có **10 khách đặt mua cùng lúc** (ví dụ đợt sale), khách thứ 10 phải **chờ 9 đơn trước đóng gói xong** mới được nhận đơn. Và nếu 1000 khách mua cùng lúc thì còn toang nữa
+> Với **1 khách bình thường**, Baseline V1 chạy hoàn chỉnh (`HTTP 201`, trừ kho chuẩn, đơn `completed`, gửi đủ email). Nhưng khi có **10 khách đặt mua cùng lúc** (ví dụ đợt sale), khách thứ 10 phải **chờ 9 đơn trước xử lý xong** (~10.2s); nếu **SMTP/Email lỗi** thì khách bị báo `HTTP 500` dù kho đã trừ; và nếu **server crash giữa chừng** thì đơn kẹt ở `processing` vĩnh viễn.
 
-Đây chính là code **trước đây** của bạn:
+Đây chính là code **Baseline V1 (trước khi bật Queue & Worker)** của bạn:
 
 ```javascript
-// orderController.js — TRƯỚC
+// orderController.js — TRƯỚC (Baseline V1, ENABLE_ASYNC_INFRA=false)
 export async function createOrder(req, res, next) {
-  // Thu ngân nhận đơn
+  // 1. Thu ngân kiểm tra & trừ tồn kho theo size trên MongoDB
+  // 2. Tạo Order (status: 'pending')
   const order = await Order.create({ ... });
-  
-  // Thu ngân tự vào kho lấy đồ & đóng gói (nhưng thực tế chưa có bước này)
-  // ...không có ai xử lý order tiếp...
-  
-  // Thu ngân trả lời khách
+
+  // 3. Thu ngân TỰ xử lý đồng bộ ngay trong HTTP request
+  order.status = 'processing';
+  await order.save();
+
+  // 4. Chờ gửi email xác nhận xong mới trả lời khách
+  const mailRes = await sendOrderConfirmationEmail(order); // ← Chậm / lỗi SMTP / crash đều dính!
+  order.status = 'completed';
+  order.emailSent = mailRes.sent;
+  order.emailSentAt = mailRes.sentAt;
+  await order.save();
+
+  // 5. Trả lời khách sau khi đã xong tất cả
   res.status(201).json({ success: true, data: order });
-  // Order tạo xong, status "pending" mãi mãi, không ai chuyển thành "completed"
 }
 ```
 
 > [!WARNING]
-> Trước Giai đoạn 2: Order được tạo với `status: pending` rồi **để đó**. Không có code nào chuyển nó thành `completed`. Không có email nào được gửi.
+> Ở Baseline V1 (`ENABLE_ASYNC_INFRA=false`): Chức năng cơ bản **đã chạy đầy đủ với 1 khách**, nhưng do làm đồng bộ ngay trong API nên khi đông khách hoặc có sự cố sẽ lộ rõ 3 vấn đề thực tế: (1) nghẽn độ trễ checkout tuyến tính, (2) lỗi dịch vụ phụ (SMTP/Email) kéo sập luôn đặt hàng (`HTTP 500`) sau khi đã trừ kho, (3) server crash giữa chừng làm đơn kẹt `processing` vĩnh viễn.
 
 ---
 
@@ -217,13 +225,13 @@ const emailWorker = new Worker(
 6. Worker thấy job "active" chưa xong → xử lý lại ✅ Tự động, không cần can thiệp
 ```
 
-**So sánh nếu không có Queue:**
+**So sánh nếu không có Queue (Baseline V1 đồng bộ):**
 
 ```
-1. Khách đặt hàng → API bắt đầu xử lý trực tiếp
+1. Khách đặt hàng → API trừ kho, chuyển "processing" → bắt đầu gửi email
 2. 💥 Server crash giữa chừng
-3. Order pending mãi mãi — KHÔNG AI BIẾT phải xử lý lại
-4. Email không bao giờ được gửi
+3. Client mất kết nối (ECONNRESET), đơn kẹt "processing" mãi mãi — KHÔNG AI BIẾT phải xử lý nốt
+4. Kho đã bị trừ nhưng email không bao giờ được gửi
 5. ❌ MẤT ĐƠN HÀNG
 ```
 
@@ -237,15 +245,15 @@ Quay lại ví dụ shop thời trang:
 
 ```
 ╔═══════════════════════════════════════════════════════════════╗
-║                     TRƯỚC (không có Queue)                    ║
+║            TRƯỚC (Baseline V1 — chưa bật Queue)               ║
 ╠═══════════════════════════════════════════════════════════════╣
 ║                                                               ║
-║  Client ──→ API Server ──→ Tạo Order (pending) ──→ Response  ║
+║  Client ──→ API Server ──→ Trừ kho + Email đồng bộ ──→ 201   ║
 ║                                    ↓                          ║
-║                              Order pending                    ║
-║                              MÃI MÃI ❌                       ║
-║                              Không email                      ║
-║                              Không xử lý                      ║
+║                     1 khách OK, nhưng khi tải/sự cố:          ║
+║                     • Đông khách → Nghẽn tuyến tính ❌        ║
+║                     • Lỗi SMTP → Đổ cả đặt hàng (500) ❌      ║
+║                     • Crash → Kẹt processing, mất đơn ❌      ║
 ╚═══════════════════════════════════════════════════════════════╝
 
 ╔═══════════════════════════════════════════════════════════════╗

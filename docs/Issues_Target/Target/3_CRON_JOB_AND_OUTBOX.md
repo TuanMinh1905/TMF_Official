@@ -1,8 +1,8 @@
 # Cron Job & Outbox — Giải thích chi tiết
 
-## Ví dụ thực tế: Shop bán hàng thời trang (tiếp nối Giai đoạn 2)
+## Ví dụ thực tế: Shop bán hàng thời trang (tiếp nối Baseline V1 → Giai đoạn 2)
 
-Ở Giai đoạn 2, **shop thời trang TMF** đã có Thu ngân (`API Server`), Bảng dán phiếu (`Redis Queue`), Nhân viên kho (`Order Worker`) và Nhân viên CSKH (`Email Worker`).
+Sau khi hoàn thiện **Baseline V1** (bán hàng đồng bộ thuần MongoDB) và nâng cấp lên Giai đoạn 2 (`ENABLE_ASYNC_INFRA=true`), **shop thời trang TMF** đã có Thu ngân (`API Server`), Bảng dán phiếu (`Redis Queue`), Nhân viên kho (`Order Worker`) và Nhân viên CSKH (`Email Worker`).
 
 Nhưng vận hành thực tế một thời gian, shop lại gặp **3 vấn đề mới**:
 

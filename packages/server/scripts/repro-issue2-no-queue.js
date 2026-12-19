@@ -1,65 +1,20 @@
-import dotenv from 'dotenv';
 import express from 'express';
 import mongoose from 'mongoose';
 import { spawn } from 'child_process';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { config } from '../src/config/env.js';
 import Product from '../src/models/Product.js';
 import Order from '../src/models/Order.js';
+import orderRoutes from '../src/routes/orderRoutes.js';
+import { createOrder } from '../src/controllers/orderController.js';
+import { errorHandler } from '../src/middleware/errorHandler.js';
 
 const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
-
-const MONGO_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/tmf';
 const MAIN_PORT = 5099;
 const CRASH_PORT = 5098;
-
+const TEST_EMAIL_PREFIX = 'repro-v1-';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-// ============================================================================
-// CHẾ ĐỘ CHILD SERVER (--crash-server): Giả lập server crash giữa chừng ở Kịch bản 3
-// ============================================================================
-async function runCrashServer() {
-  await mongoose.connect(MONGO_URI);
-
-  const app = express();
-  app.use(express.json());
-
-  app.post('/api/orders-crash', async (req, res, next) => {
-    try {
-      const { productId, productName, price } = req.body;
-      const order = await Order.create({
-        orderNumber: `DEMO-ISSUE2-CRASH-${Date.now()}`,
-        items: [{ productId, name: productName, size: 'M', qty: 1, price }],
-        customerName: 'Khach Crash Test',
-        customerEmail: 'crash-test@tmf.local',
-        customerPhone: '0900000003',
-        totalAmount: price,
-        status: 'pending',
-      });
-
-      order.status = 'processing';
-      await order.save();
-
-      // Báo cho parent process biết đơn đang ở trạng thái processing để gửi SIGKILL
-      process.stdout.write(`READY_TO_CRASH:${order._id.toString()}\n`);
-
-      // Giả lập đang kiểm hàng & đóng gói mất 1.5s
-      await sleep(1500);
-
-      order.status = 'completed';
-      await order.save();
-      res.status(201).json({ success: true, data: order });
-    } catch (err) {
-      next(err);
-    }
-  });
-
-  app.listen(CRASH_PORT, () => {
-    process.stdout.write(`CRASH_SERVER_READY\n`);
-  });
-}
 
 function parseCasesToRun() {
   const caseFlag = process.argv.find((arg) => arg.startsWith('--case='));
@@ -74,113 +29,84 @@ function parseCasesToRun() {
 }
 
 // ============================================================================
-// CHẾ ĐỘ CHÍNH: Chạy kịch bản tái hiện lỗi của Vấn đề 2 (Không có Queue & Worker)
+// CHE DO CHILD SERVER (--crash-server): Chay POST /api/orders THAT cua Baseline V1
+// ============================================================================
+async function runCrashServer() {
+  process.env.ENABLE_ASYNC_INFRA = 'false';
+  process.env.ORDER_PROCESS_DELAY_MS = '1500';
+  process.env.SIMULATE_EMAIL_ERROR = 'false';
+
+  await mongoose.connect(config.mongoUri);
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/orders', orderRoutes);
+  app.use(errorHandler);
+
+  let signaled = false;
+  const watcher = setInterval(async () => {
+    if (signaled) return;
+    const processingOrder = await Order.findOne({
+      customerEmail: `${TEST_EMAIL_PREFIX}crash@tmf.local`,
+      status: 'processing',
+    }).sort({ createdAt: -1 });
+    if (processingOrder) {
+      signaled = true;
+      clearInterval(watcher);
+      process.stdout.write(`READY_TO_CRASH:${processingOrder._id.toString()}\n`);
+    }
+  }, 15);
+
+  app.listen(CRASH_PORT, () => {
+    process.stdout.write('CRASH_SERVER_READY\n');
+  });
+}
+
+// ============================================================================
+// CHE DO CHINH: Tai hien 3 loi thuc te TREN CODE BASELINE V1 THAT (Khong Queue)
 // ============================================================================
 async function runMain() {
   const casesToRun = parseCasesToRun();
-  const modeLabel = casesToRun.length === 3 ? 'TẤT CẢ 3 KỊCH BẢN (--case=1,2,3)' : `CHỈ KỊCH BẢN ${casesToRun[0]} (--case=${casesToRun[0]})`;
+  const modeLabel =
+    casesToRun.length === 3
+      ? 'TẤT CẢ 3 KỊCH BẢN (--case=1,2,3)'
+      : `CHỈ KỊCH BẢN ${casesToRun[0]} (--case=${casesToRun[0]})`;
 
   console.log('========================================================================');
-  console.log('  TÁI HIỆN LỖI THỰC TẾ — VẤN ĐỀ 2: KHÔNG CÓ QUEUE & WORKER (TMF)');
+  console.log('  TÁI HIỆN LỖI THỰC TẾ TRÊN BASELINE V1 — VẤN ĐỀ 2: QUEUE & WORKER');
   console.log(`  Chế độ chạy: ${modeLabel}`);
   console.log('  Tài liệu: docs/Issues_Target/Target/2_QUEUE_AND_WORKER.md');
   console.log('========================================================================\n');
 
-  await mongoose.connect(MONGO_URI);
-  console.log(`[DB] Đã kết nối MongoDB thật: ${MONGO_URI}`);
+  await mongoose.connect(config.mongoUri);
+  console.log(`[DB] Đã kết nối MongoDB thật: ${config.mongoUri}`);
 
-  const sampleProduct = await Product.findOne();
+  const sampleProduct = await Product.findOne({ name: 'Áo thun Boxy Cotton' }) || await Product.findOne();
   if (!sampleProduct) {
-    throw new Error('Collection products đang rỗng. Hãy chạy `npm run seed` trước.');
+    throw new Error('Collection products dang rong. Hay chay `npm run seed` truoc.');
   }
-  console.log(`[DB] Sử dụng sản phẩm mẫu thật: "${sampleProduct.name}" (${sampleProduct.price.toLocaleString('vi-VN')}đ)\n`);
-
-  // Trạng thái theo dõi trong bộ nhớ (không có Redis Queue)
-  let emailSentNoWorker = 0;
-  let emailSentSync = 0;
-  let cashierBusyChain = Promise.resolve();
+  const testSize = 'M';
+  const initialStockM = Number(sampleProduct.stock.get(testSize) || 0);
+  if (initialStockM < 12) {
+    throw new Error(`Ton kho size ${testSize} cua "${sampleProduct.name}" qua thap (${initialStockM}). Hay chay \`npm run seed\`.`);
+  }
+  console.log(`[DB] Sản phẩm mẫu thật: "${sampleProduct.name}" | Size ${testSize} tồn kho ban đầu: ${initialStockM} | Giá: ${sampleProduct.price.toLocaleString('vi-VN')}đ\n`);
 
   const app = express();
   app.use(express.json());
 
-  // Endpoint 1: Code "TRƯỚC Giai đoạn 2" — Tạo Order pending rồi trả 201, không có Queue/Worker
-  app.post('/api/orders-no-worker', async (req, res, next) => {
-    try {
-      const { customerName, customerEmail } = req.body;
-      const order = await Order.create({
-        orderNumber: `DEMO-ISSUE2-PENDING-${Date.now()}`,
-        items: [{
-          productId: sampleProduct._id,
-          name: sampleProduct.name,
-          size: 'M',
-          qty: 1,
-          price: sampleProduct.price,
-        }],
-        customerName: customerName || 'Khach Hang 1',
-        customerEmail: customerEmail || 'khach1@tmf.local',
-        customerPhone: '0900000001',
-        totalAmount: sampleProduct.price,
-        status: 'pending',
-      });
+  // Route THAT cua Baseline V1
+  app.use('/api/orders', orderRoutes);
 
-      // Không đẩy queue, không có worker xử lý tiếp
-      res.status(201).json({ success: true, data: order });
-    } catch (err) {
-      next(err);
-    }
-  });
-
-  // Endpoint 2: "Thu ngân tự vào kho làm mọi thứ" — Xử lý đồng bộ tuần tự 1000ms/đơn
-  app.post('/api/orders-sync', (req, res, next) => {
-    const { index, customerName, customerEmail } = req.body;
-
-    // Thu ngân chỉ có 1 người: phải đóng gói xong đơn trước mới nhận đơn sau
-    cashierBusyChain = cashierBusyChain
-      .then(async () => {
-        const order = await Order.create({
-          orderNumber: `DEMO-ISSUE2-SYNC-${String(index).padStart(2, '0')}-${Date.now()}`,
-          items: [{
-            productId: sampleProduct._id,
-            name: sampleProduct.name,
-            size: 'L',
-            qty: 1,
-            price: sampleProduct.price,
-          }],
-          customerName,
-          customerEmail,
-          customerPhone: '0900000002',
-          totalAmount: sampleProduct.price,
-          status: 'pending',
-        });
-
-        order.status = 'processing';
-        await order.save();
-
-        // Giả lập thu ngân tự vào kho lấy đồ, kiểm size & đóng gói (1000ms)
-        await sleep(1000);
-
-        order.status = 'completed';
-        await order.save();
-
-        // Giả lập thu ngân nhắn tin/gửi mail xong mới quay lại quầy
-        emailSentSync += 1;
-
-        res.status(201).json({ success: true, data: order });
-      })
+  // Route mo phong 1 kenh xu ly kho/SMTP tuan tu (1000ms/don) goi TRUC TIEP createOrder THAT
+  let smtpWarehouseChain = Promise.resolve();
+  app.post('/api/orders-serial-channel', (req, res, next) => {
+    smtpWarehouseChain = smtpWarehouseChain
+      .then(() => createOrder(req, res, next))
       .catch(next);
   });
 
-  app.get('/api/orders/:id', async (req, res, next) => {
-    try {
-      const order = await Order.findById(req.params.id);
-      if (!order) {
-        return res.status(404).json({ success: false, message: 'Không tìm thấy đơn hàng' });
-      }
-      res.json({ success: true, data: order });
-    } catch (err) {
-      next(err);
-    }
-  });
+  app.use(errorHandler);
 
   let server;
   let crashChild = null;
@@ -189,97 +115,127 @@ async function runMain() {
     server = await new Promise((resolve) => {
       const s = app.listen(MAIN_PORT, () => resolve(s));
     });
-    console.log(`[API] Server mô phỏng trạng thái TRƯỚC Giai đoạn 2 đang chạy tại http://localhost:${MAIN_PORT}\n`);
+    console.log(`[API] Server Baseline V1 thật đang chạy tại http://localhost:${MAIN_PORT} (ENABLE_ASYNC_INFRA=false)\n`);
 
     // ------------------------------------------------------------------------
-    // KỊCH BẢN 1: Không có Queue & Worker -> Đơn hàng kẹt "pending" mãi mãi
+    // KỊCH BẢN 1: 1 khách OK nhưng đông khách bị nghẽn checkout đồng bộ
     // ------------------------------------------------------------------------
     if (casesToRun.includes(1)) {
+      process.env.ORDER_PROCESS_DELAY_MS = '1000';
+      process.env.SIMULATE_EMAIL_ERROR = 'false';
+
       console.log('------------------------------------------------------------------------');
-      console.log('KỊCH BẢN 1: Không có Queue & Worker (Đơn kẹt "pending" mãi mãi)');
+      console.log('KỊCH BẢN 1: Nghẽn Checkout khi đông khách (Xử lý đồng bộ trong API)');
       console.log('------------------------------------------------------------------------');
-      const t1Start = Date.now();
-      const res1 = await fetch(`http://localhost:${MAIN_PORT}/api/orders-no-worker`, {
+
+      // 1A. Chay voi 1 khach binh thuong -> Chuc nang co ban chay HOAN HAO
+      const tSingle = Date.now();
+      const singleRes = await fetch(`http://localhost:${MAIN_PORT}/api/orders`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ customerName: 'Nguyen Van A', customerEmail: 'vana@tmf.local' }),
+        body: JSON.stringify({
+          customerName: 'Khach Don Le',
+          customerEmail: `${TEST_EMAIL_PREFIX}single@tmf.local`,
+          customerPhone: '0900000001',
+          shippingAddress: { city: 'TP.HCM', ward: 'Ben Nghe', address: '1 Le Loi' },
+          paymentMethod: 'COD',
+          items: [{ productId: sampleProduct._id, name: sampleProduct.name, size: testSize, qty: 1 }],
+        }),
       });
-      const body1 = await res1.json();
-      const order1 = body1.data;
-      console.log(`[+${Date.now() - t1Start}ms] POST /api/orders-no-worker -> HTTP ${res1.status}`);
-      console.log(`          OrderNumber: ${order1.orderNumber} | status ban đầu: "${order1.status}"`);
+      const singleJson = await singleRes.json();
+      const singleMs = Date.now() - tSingle;
+      console.log(`[1 khách] HTTP ${singleRes.status} | #${singleJson.data.orderNumber} | status: "${singleJson.data.status}" | emailSent: ${singleJson.data.emailSent} | chờ: ${singleMs}ms`);
+      console.log('          -> Với 1 khách, Baseline V1 chạy hoàn chỉnh (đã trừ kho + gửi email), nhưng phải đứng chờ ~1s mới trả response!\n');
 
-      for (const sec of [1, 2, 3]) {
-        await sleep(1000);
-        const checkRes = await fetch(`http://localhost:${MAIN_PORT}/api/orders/${order1._id}`);
-        const checkBody = await checkRes.json();
-        console.log(`[+${sec * 1000}ms] GET /api/orders/${order1._id} -> status: "${checkBody.data.status}" | emailSent: ${emailSentNoWorker}`);
-      }
-      console.log(`❌ KẾT LUẬN LỖI 1: Sau 3 giây, đơn ${order1.orderNumber} vẫn kẹt ở "pending" mãi mãi, không bao giờ chuyển "completed" và có ${emailSentNoWorker} email được gửi!\n`);
-    }
-
-    // ------------------------------------------------------------------------
-    // KỊCH BẢN 2: Thu ngân tự vào kho (Xử lý đồng bộ, 10 khách đặt cùng lúc)
-    // ------------------------------------------------------------------------
-    if (casesToRun.includes(2)) {
-      console.log('------------------------------------------------------------------------');
-      console.log('KỊCH BẢN 2: Thu ngân tự vào kho (Xử lý đồng bộ — 10 khách đặt cùng lúc)');
-      console.log('------------------------------------------------------------------------');
-      console.log('Đang gửi đồng loạt 10 request POST /api/orders-sync cùng 1 thời điểm (t = 0ms)...\n');
-
-      const t2Start = Date.now();
+      // 1B. 10 khach dat mua cung luc qua 1 kenh kho/SMTP dong bo (1000ms/don)
+      console.log('[10 khách cùng lúc] Gửi đồng loạt 10 request tại t = 0ms qua POST /api/orders-serial-channel...');
+      const tStart = Date.now();
       const requests = Array.from({ length: 10 }, (_, idx) => {
         const customerIndex = idx + 1;
         const reqStart = Date.now();
-        return fetch(`http://localhost:${MAIN_PORT}/api/orders-sync`, {
+        return fetch(`http://localhost:${MAIN_PORT}/api/orders-serial-channel`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            index: customerIndex,
             customerName: `Khach Hang #${customerIndex}`,
-            customerEmail: `khach${customerIndex}@tmf.local`,
+            customerEmail: `${TEST_EMAIL_PREFIX}bulk-${customerIndex}@tmf.local`,
+            customerPhone: '0900000002',
+            shippingAddress: { city: 'TP.HCM', ward: 'Ben Nghe', address: `${customerIndex} Le Loi` },
+            paymentMethod: 'COD',
+            items: [{ productId: sampleProduct._id, name: sampleProduct.name, size: testSize, qty: 1 }],
           }),
         }).then(async (r) => {
           const json = await r.json();
           const duration = Date.now() - reqStart;
-          const line = {
-            customerIndex,
-            status: r.status,
-            orderNumber: json.data.orderNumber,
-            orderStatus: json.data.status,
-            duration,
-          };
           console.log(
-            `  [Khách #${String(customerIndex).padStart(2, '0')}] HTTP ${line.status} | status: "${line.orderStatus}" | Thời gian chờ phản hồi: ${line.duration}ms (${(line.duration / 1000).toFixed(2)}s)`
+            `  [Khách #${String(customerIndex).padStart(2, '0')}] HTTP ${r.status} | status: "${json.data.status}" | emailSent: ${json.data.emailSent} | Thời gian chờ: ${duration}ms (${(duration / 1000).toFixed(2)}s)`,
           );
-          return line;
+          return duration;
         });
       });
 
-      const results2 = await Promise.all(requests);
-      const totalWallTime = Date.now() - t2Start;
-      const durations = results2.map((r) => r.duration);
+      const durations = await Promise.all(requests);
+      const totalWall = Date.now() - tStart;
       const minMs = Math.min(...durations);
       const maxMs = Math.max(...durations);
       const avgMs = Math.round(durations.reduce((a, b) => a + b, 0) / durations.length);
 
-      console.log('\nThống kê độ trễ API:');
-      console.log(`  - Nhanh nhất (Khách #1):  ${minMs}ms (~${(minMs / 1000).toFixed(1)}s)`);
-      console.log(`  - Trung bình:             ${avgMs}ms (~${(avgMs / 1000).toFixed(1)}s)`);
-      console.log(`  - Chậm nhất (Khách #10):  ${maxMs}ms (~${(maxMs / 1000).toFixed(1)}s)`);
-      console.log(`  - Tổng thời gian xả 10 đơn: ${totalWallTime}ms`);
-      console.log(`❌ KẾT LUẬN LỖI 2: Khách #10 phải chờ ~${(maxMs / 1000).toFixed(1)}s mới nhận được xác nhận đặt hàng! Nếu 1,000 khách mua cùng lúc, khách cuối phải chờ ~1,000 giây (~16.7 phút) -> Timeout toàn tập!\n`);
+      console.log('\nThống kê độ trễ Checkout (Baseline V1 đồng bộ):');
+      console.log(`  - Nhanh nhất (Khách #1):   ${minMs}ms (~${(minMs / 1000).toFixed(1)}s)`);
+      console.log(`  - Trung bình:              ${avgMs}ms (~${(avgMs / 1000).toFixed(1)}s)`);
+      console.log(`  - Chậm nhất (Khách #10):   ${maxMs}ms (~${(maxMs / 1000).toFixed(1)}s)`);
+      console.log(`  - Tổng thời gian xả 10 đơn: ${totalWall}ms`);
+      console.log(`❌ KẾT LUẬN LỖI 2.1: Chức năng cơ bản đúng nhưng API bị nghẽn tuyến tính! Khách #10 phải chờ ~${(maxMs / 1000).toFixed(1)}s; nếu 1,000 khách mua cùng lúc, người cuối chờ ~1,000 giây (~16.7 phút) -> Timeout toàn tập!\n`);
     }
 
     // ------------------------------------------------------------------------
-    // KỊCH BẢN 3: Server crash giữa chừng khi không có Queue -> Mất đơn hàng
+    // KỊCH BẢN 2: Lỗi dịch vụ phụ (SMTP/Email) kéo sập luôn luồng đặt hàng chính
+    // ------------------------------------------------------------------------
+    if (casesToRun.includes(2)) {
+      process.env.ORDER_PROCESS_DELAY_MS = '50';
+      process.env.SIMULATE_EMAIL_ERROR = 'true';
+
+      console.log('------------------------------------------------------------------------');
+      console.log('KỊCH BẢN 2: Lỗi dịch vụ Email/SMTP kéo sập luôn luồng Đặt hàng (HTTP 500)');
+      console.log('------------------------------------------------------------------------');
+      const stockBefore = Number((await Product.findById(sampleProduct._id)).stock.get(testSize));
+      const failEmail = `${TEST_EMAIL_PREFIX}smtp-fail@tmf.local`;
+
+      const res = await fetch(`http://localhost:${MAIN_PORT}/api/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerName: 'Khach Gap Loi Email',
+          customerEmail: failEmail,
+          customerPhone: '0900000003',
+          shippingAddress: { city: 'Ha Noi', ward: 'Trang Tien', address: '10 Pho Hue' },
+          paymentMethod: 'COD',
+          items: [{ productId: sampleProduct._id, name: sampleProduct.name, size: testSize, qty: 1 }],
+        }),
+      });
+      const body = await res.json();
+      const stockAfter = Number((await Product.findById(sampleProduct._id)).stock.get(testSize));
+      const brokenOrder = await Order.findOne({ customerEmail: failEmail }).sort({ createdAt: -1 });
+
+      console.log(`[Client] POST /api/orders -> HTTP ${res.status} | message: "${body.message}"`);
+      console.log(`[DB Kho] Tồn kho "${sampleProduct.name}" (Size ${testSize}): ${stockBefore} -> ${stockAfter} (ĐÃ BỊ TRỪ!)`);
+      console.log(`[DB Đơn] #${brokenOrder.orderNumber} | status: "${brokenOrder.status}" | emailSent: ${brokenOrder.emailSent}`);
+      console.log('❌ KẾT LUẬN LỖI 2.2: Chỉ vì dịch vụ phụ (SMTP Email) lỗi tạm thời mà khách bị báo lỗi 500, trong khi tồn kho đã bị trừ và đơn bị kẹt nửa chừng ở "processing"!\n');
+
+      process.env.SIMULATE_EMAIL_ERROR = 'false';
+    }
+
+    // ------------------------------------------------------------------------
+    // KỊCH BẢN 3: Server crash giữa chừng khi đang xử lý đơn đồng bộ
     // ------------------------------------------------------------------------
     if (casesToRun.includes(3)) {
       console.log('------------------------------------------------------------------------');
-      console.log('KỊCH BẢN 3: Server crash giữa chừng khi không có Queue (Mất đơn hàng)');
+      console.log('KỊCH BẢN 3: Server crash giữa chừng khi đang xử lý đơn (Mất đơn hàng)');
       console.log('------------------------------------------------------------------------');
 
+      const stockBefore = Number((await Product.findById(sampleProduct._id)).stock.get(testSize));
       let crashOrderId = null;
+
       crashChild = spawn(process.execPath, [__filename, '--crash-server'], {
         stdio: ['ignore', 'pipe', 'pipe'],
       });
@@ -314,9 +270,8 @@ async function runMain() {
         crashChild.once('exit', onExit);
       });
 
-      console.log(`[Spawn] Child API Server đang chạy tại port ${CRASH_PORT} (PID: ${crashChild.pid})`);
+      console.log(`[Spawn] Child Server Baseline V1 đang chạy tại port ${CRASH_PORT} (PID: ${crashChild.pid})`);
 
-      // Nghe tín hiệu READY_TO_CRASH:<orderId> để bắn SIGKILL đúng lúc đang processing
       const killedPromise = new Promise((resolve) => {
         let buf = '';
         const onData = (chunk) => {
@@ -325,8 +280,8 @@ async function runMain() {
           if (match) {
             crashOrderId = match[1];
             crashChild.stdout.off('data', onData);
-            console.log(`[Crash Server] Đơn ${crashOrderId} vừa chuyển sang "processing" trong MongoDB...`);
-            console.log(`[Crash Simulation] 💥 Gửi SIGKILL giết đột ngột server (mô phỏng mất điện / crash)!`);
+            console.log(`[Crash Server] Đơn ${crashOrderId} đã trừ kho và chuyển sang "processing" (đang chờ gửi email)...`);
+            console.log('[Crash Simulation] Gửi SIGKILL giết đột ngột server (mô phỏng mất điện / crash)!');
             crashChild.kill('SIGKILL');
             resolve();
           }
@@ -335,13 +290,16 @@ async function runMain() {
       });
 
       let clientErrorMsg = '';
-      const fetchPromise = fetch(`http://localhost:${CRASH_PORT}/api/orders-crash`, {
+      const fetchPromise = fetch(`http://localhost:${CRASH_PORT}/api/orders`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          productId: sampleProduct._id,
-          productName: sampleProduct.name,
-          price: sampleProduct.price,
+          customerName: 'Khach Crash Test',
+          customerEmail: `${TEST_EMAIL_PREFIX}crash@tmf.local`,
+          customerPhone: '0900000004',
+          shippingAddress: { city: 'Da Nang', ward: 'Hai Chau', address: '5 Bach Dang' },
+          paymentMethod: 'COD',
+          items: [{ productId: sampleProduct._id, name: sampleProduct.name, size: testSize, qty: 1 }],
         }),
       }).catch((err) => {
         clientErrorMsg = `${err.message}${err.cause ? ` (${err.cause.code || err.cause.message})` : ''}`;
@@ -349,23 +307,30 @@ async function runMain() {
       });
 
       await Promise.all([killedPromise, fetchPromise]);
-      console.log(`[Client] 💥 Request đặt hàng bị đứt giữa chừng: "${clientErrorMsg || 'Connection closed'}"`);
+      console.log(`[Client] Request đặt hàng bị đứt giữa chừng: "${clientErrorMsg || 'Connection closed'}"`);
 
       console.log('[Recovery] Đợi 2 giây mô phỏng server đã khởi động lại (không có Redis Queue)...');
       await sleep(2000);
 
       const stuckOrder = await Order.findById(crashOrderId);
-      console.log(`[DB Check] Truy vấn lại đơn hàng ${crashOrderId} trong MongoDB sau restart:`);
-      console.log(`           orderNumber = "${stuckOrder.orderNumber}" | status = "${stuckOrder.status}"`);
-      console.log(`❌ KẾT LUẬN LỖI 3: Không có Redis Queue giữ job -> Khi restart, không ai biết đơn ${stuckOrder.orderNumber} đang xử lý dở. Đơn bị kẹt ở "${stuckOrder.status}" VĨNH VIỄN và 0 email được gửi!\n`);
+      const stockAfter = Number((await Product.findById(sampleProduct._id)).stock.get(testSize));
+      console.log(`[DB Kho] Tồn kho "${sampleProduct.name}" (Size ${testSize}): ${stockBefore} -> ${stockAfter} (ĐÃ BỊ TRỪ!)`);
+      console.log(`[DB Đơn] #${stuckOrder.orderNumber} | status: "${stuckOrder.status}" | emailSent: ${stuckOrder.emailSent}`);
+      console.log(`❌ KẾT LUẬN LỖI 2.3: Không có Redis Queue giữ job -> Sau restart, không ai biết đơn #${stuckOrder.orderNumber} đang gửi email dở. Đơn kẹt ở "processing" VĨNH VIỄN và tồn kho bị trừ!\n`);
     }
   } finally {
     if (crashChild && !crashChild.killed) {
       crashChild.kill('SIGKILL');
     }
-    const deleted = await Order.deleteMany({ orderNumber: /^DEMO-ISSUE2-/ });
+    const deleted = await Order.deleteMany({ customerEmail: new RegExp(`^${TEST_EMAIL_PREFIX}`) });
+    const freshProduct = await Product.findById(sampleProduct._id);
+    if (freshProduct) {
+      freshProduct.stock.set(testSize, initialStockM);
+      freshProduct.markModified('stock');
+      await freshProduct.save();
+    }
     console.log('------------------------------------------------------------------------');
-    console.log(`[Cleanup] Đã dọn dẹp ${deleted.deletedCount} đơn hàng test (prefix DEMO-ISSUE2-) khỏi MongoDB.`);
+    console.log(`[Cleanup] Đã xóa ${deleted.deletedCount} đơn test (${TEST_EMAIL_PREFIX}*) và khôi phục tồn kho "${sampleProduct.name}" Size ${testSize} = ${initialStockM}.`);
     if (server) {
       await new Promise((resolve) => server.close(resolve));
     }
@@ -386,4 +351,3 @@ if (process.argv.includes('--crash-server')) {
     process.exit(1);
   });
 }
-

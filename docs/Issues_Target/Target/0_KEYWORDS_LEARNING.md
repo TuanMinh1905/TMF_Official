@@ -2,6 +2,7 @@
 
 > Mục tiêu: Học 6 concept backend nâng cao thông qua project TMF (TuanMinh Fashion).
 > Mỗi keyword được áp dụng vào use case thực tế của website thời trang.
+> Xuất phát điểm là **Baseline V1 đã hoàn thiện đầy đủ chức năng E-commerce cơ bản với MongoDB** (Auth, Tồn kho theo size, Giỏ hàng DB, Checkout đồng bộ hoàn chỉnh, Hủy đơn hoàn kho, Admin CRUD) — sau đó khi tải cao/sự cố thực tế mới nâng cấp lần lượt theo 6 keyword dưới đây.
 
 ---
 
