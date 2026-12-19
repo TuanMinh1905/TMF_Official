@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import PromoBar from './components/layout/PromoBar';
 import Navbar from './components/layout/Navbar';
@@ -9,6 +10,8 @@ import ProductDetail from './components/product/ProductDetail';
 import CartDrawer from './components/cart/CartDrawer';
 import SearchModal from './components/search/SearchModal';
 import ScrollToTop from './components/layout/ScrollToTop';
+import useCartStore from './store/cartStore';
+import useAuthStore from './store/authStore';
 
 import HomePage from './pages/HomePage';
 import CatalogPage from './pages/CatalogPage';
@@ -25,6 +28,14 @@ import SuccessPage from './pages/SuccessPage';
 import AdminPage from './pages/AdminPage';
 
 export default function App() {
+  const fetchCart = useCartStore((s) => s.fetchCart);
+  const fetchMe = useAuthStore((s) => s.fetchMe);
+
+  useEffect(() => {
+    fetchCart();
+    fetchMe();
+  }, [fetchCart, fetchMe]);
+
   return (
     <BrowserRouter>
       <ScrollToTop />

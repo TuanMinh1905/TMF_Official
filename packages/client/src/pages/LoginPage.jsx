@@ -1,17 +1,27 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
+import useUiStore from '../store/uiStore';
 import EditorialSVG from '../components/svg/EditorialSVG';
 
 export default function LoginPage() {
   const login = useAuthStore((s) => s.login);
+  const loading = useAuthStore((s) => s.loading);
+  const showToast = useUiStore((s) => s.showToast);
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    login(email.split('@')[0], email);
+    setErrorMsg('');
+    const result = await login(email, password);
+    if (!result.success) {
+      setErrorMsg(result.message);
+      return;
+    }
+    showToast(`Xin chào, ${result.user.name}`);
     navigate('/account');
   };
 
@@ -35,27 +45,44 @@ export default function LoginPage() {
           <div className="text-[10px] tracking-[2px] uppercase text-accent font-bold">WELCOME TO FORM.</div>
           <h2 className="text-[25px] tracking-tight font-bold mt-3 mb-2">Chào mừng trở lại.</h2>
           <p className="text-[#756b65] leading-relaxed mb-6">
-            Lưu sản phẩm yêu thích và theo dõi đơn hàng.
+            Đăng nhập để lưu thông tin giao hàng và theo dõi đơn hàng của bạn.
           </p>
+
+          {errorMsg && (
+            <div className="bg-red-50 border border-red-200 text-red-700 text-xs p-3 mb-4">
+              {errorMsg}
+            </div>
+          )}
 
           <label className="flex flex-col gap-1.5 mb-4 text-[13px] font-semibold">
             Email
             <input
-              type="email" required value={email} onChange={(e) => setEmail(e.target.value)}
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
               className="border border-[#d8cfc6] bg-white p-3 text-ink w-full font-normal"
             />
           </label>
           <label className="flex flex-col gap-1.5 mb-4 text-[13px] font-semibold">
-            Mật khẩu demo
+            Mật khẩu
             <input
-              type="password" required minLength={6} autoComplete="off"
-              value={password} onChange={(e) => setPassword(e.target.value)}
+              type="password"
+              required
+              minLength={6}
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
               className="border border-[#d8cfc6] bg-white p-3 text-ink w-full font-normal"
             />
           </label>
 
-          <button type="submit" className="w-full bg-ink text-white py-4 font-bold text-[13px] mt-2 hover:bg-accent transition-colors">
-            Đăng nhập demo
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full bg-ink text-white py-4 font-bold text-[13px] mt-2 hover:bg-accent transition-colors disabled:opacity-60"
+          >
+            {loading ? 'Đang đăng nhập...' : 'Đăng nhập'}
           </button>
 
           <p className="mt-4">
@@ -63,12 +90,8 @@ export default function LoginPage() {
               Chưa có tài khoản? Đăng ký
             </Link>
           </p>
-          <p className="text-xs text-[#756b65] leading-relaxed mt-3">
-            Không nhập mật khẩu thật. Bản mẫu không xác thực tài khoản hoặc lưu mật khẩu.
-          </p>
         </form>
       </div>
     </div>
   );
 }
-

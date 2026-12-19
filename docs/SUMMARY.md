@@ -75,23 +75,28 @@ TMF_Official/
 │       │   │   ├── orderWorker.js  # Xu ly don hang: pending → completed
 │       │   │   ├── emailWorker.js  # Gui email xac nhan (console.log)
 │       │   │   └── reportWorker.js # [GD3] Tao bao cao ngay
-│       │   ├── models/       # Product, Cart, Order, Outbox
-│       │   ├── controllers/  # CRUD logic + queue dispatch + stats
+│       │   ├── models/       # User, Product, Cart, Order, Outbox
+│       │   ├── services/     # emailService.js (Baseline V1 dong bo)
+│       │   ├── utils/        # authToken.js (scrypt + HMAC token)
+│       │   ├── controllers/  # CRUD logic + queue dispatch + auth + stats
+│       │   │   ├── authController.js
 │       │   │   ├── productController.js
 │       │   │   ├── cartController.js
 │       │   │   ├── orderController.js
 │       │   │   └── statsController.js  # [GD3] Dashboard stats + Outbox status
 │       │   ├── routes/       # API routes
+│       │   │   ├── authRoutes.js
 │       │   │   ├── productRoutes.js
 │       │   │   ├── cartRoutes.js
 │       │   │   ├── orderRoutes.js
 │       │   │   └── statsRoutes.js      # [GD3] /api/stats/*
-│       │   └── middleware/   # Error handler, rate limiter, request logger
+│       │   └── middleware/   # Auth, error handler, rate limiter, request logger
+│       │       ├── authMiddleware.js
 │       │       ├── errorHandler.js
 │       │       ├── rateLimiter.js      # [GD4] In-memory rate limiter
 │       │       └── requestLogger.js    # [GD4] Dev request logger
-│       ├── scripts/          # Script tai hien loi & kiem chung giai phap (VD: repro-issue2-no-queue.js)
-│       └── seed/             # Seed 8 san pham
+│       ├── scripts/          # verify-baseline-v1.js, repro-issue2-no-queue.js
+│       └── seed/             # Seed 8 san pham kem ton kho theo size
 ```
 
 ## Routing (React Router)
@@ -104,37 +109,47 @@ TMF_Official/
 | /wishlist | WishlistPage | Danh sach yeu thich |
 | /cart | CartPage | Gio hang day du (+/- qty, coupon, summary) |
 | /checkout | CheckoutPage | Form 3 buoc (lien he, dia chi, thanh toan) |
-| /login | LoginPage | Dang nhap demo |
-| /register | RegisterPage | Dang ky demo |
-| /account | AccountPage | Thong tin ca nhan + don hang gan day |
-| /orders | OrdersPage | Danh sach don hang + timeline tracking |
-| /success | SuccessPage | Xac nhan dat hang thanh cong |
-| /admin | AdminPage | [GD5] Admin Dashboard (4 tabs: tong quan, don hang, san pham, he thong) |
+| /login | LoginPage | Dang nhap that (MongoDB + HMAC token) |
+| /register | RegisterPage | Dang ky that (MongoDB + scrypt hash) |
+| /account | AccountPage | Thong tin ca nhan, dia chi + so don hang that |
+| /orders | OrdersPage | Tra cuu don hang tu MongoDB + huy don hoan kho |
+| /success | SuccessPage | Xac nhan don hang that (ma don, tong tien, email) |
+| /admin | AdminPage | [GD5] Admin Dashboard (CRUD san pham/kho, doi trang thai don, stats, system) |
 
 ## API Endpoints
 | Method | Endpoint | Mo ta |
 |--------|----------|-------|
-| GET | /api/health | Health check + cron status + sandbox mode |
+| GET | /api/health | Health check + mode (`baseline-v1` / `async-infra`) + cron status + sandbox mode |
+| POST | /api/auth/register | Dang ky tai khoan (luu MongoDB) |
+| POST | /api/auth/login | Dang nhap, tra token HMAC |
+| GET | /api/auth/me | Lay thong tin tai khoan dang dang nhap |
+| PUT | /api/auth/profile | Cap nhat ten, SDT, dia chi giao hang |
 | GET | /api/products | Danh sach san pham (filter: type, gender, search, sort, tag) |
-| GET | /api/products/:id | Chi tiet san pham |
-| POST | /api/cart | Them vao gio hang |
+| GET | /api/products/:id | Chi tiet san pham (kem ton kho theo size) |
+| POST | /api/products | [Admin] Them san pham moi + ton kho theo size |
+| PUT | /api/products/:id | [Admin] Sua san pham va cap nhat ton kho theo size |
+| DELETE | /api/products/:id | [Admin] Xoa san pham |
+| POST | /api/cart | Them vao gio hang (co kiem tra ton kho theo size) |
 | GET | /api/cart/:sessionId | Xem gio hang |
-| PUT | /api/cart/:sessionId/items/:itemId | Cap nhat so luong |
+| PUT | /api/cart/:sessionId/items/:itemId | Cap nhat so luong (co kiem tra ton kho) |
 | DELETE | /api/cart/:sessionId/items/:itemId | Xoa san pham khoi gio |
-| POST | /api/orders | Dat hang |
-| GET | /api/orders | [GD5] Danh sach tat ca don hang |
-| GET | /api/orders/:id | Xem don hang |
+| DELETE | /api/cart/:sessionId | Xoa toan bo gio hang |
+| POST | /api/orders | Dat hang (kiem tra + tru kho, tinh tien server, xu ly dong bo o Baseline V1 hoac day queue khi ENABLE_ASYNC_INFRA=true) |
+| GET | /api/orders | Danh sach don hang (ho tro ?email=, ?userId=, ?status=) |
+| GET | /api/orders/:id | Xem chi tiet don hang |
+| PATCH | /api/orders/:id/status | [Admin] Cap nhat trang thai don (tu hoan kho khi chuyen cancelled) |
+| PATCH | /api/orders/:id/cancel | Huy don hang va hoan lai ton kho |
 | GET | /api/stats/dashboard | [GD3] Thong ke tong quan (products, orders, revenue, by status) |
 | GET | /api/stats/outbox | [GD3] Trang thai Outbox (grouped by status) |
 
 ## Zustand Stores
 | Store | Chuc nang |
 |-------|-----------| 
-| productStore | products[], fetchProducts(), filter, sort, search, favorites, getFiltered() |
-| cartStore | items[], addItem(), removeItem(), updateQty(), clearCart(), getCount(), getSubtotal() |
+| productStore | products[], fetchProducts(), filter (ho tro khong dau), sort, search, favorites, getFiltered() |
+| cartStore | sessionId, items[], couponCode, isOpen, fetchCart(), addItem(), removeItem(), updateQty(), clearCart() |
 | uiStore | productDetailId, searchOpen, toast, openProductDetail(), showToast() |
-| authStore | user, login(), register(), logout(), updateProfile(), isLoggedIn() |
-| adminStore | [GD5] stats, orders, products, outbox, activeTab, fetchStats/Orders/Products/Outbox() |
+| authStore | user, token, register(), login(), fetchMe(), updateProfile(), logout(), isLoggedIn() |
+| adminStore | stats, orders, products, outbox, activeTab, fetch*, updateOrderStatus(), create/update/deleteProduct() |
 
 ## Tinh nang da hoan thanh
 - [x] Landing page day du theo design FORM. Seoul Earth V3
@@ -166,6 +181,15 @@ TMF_Official/
 - [x] Email xac nhan don hang (console.log gia lap)
 - [x] Retry mechanism (3 lan, exponential backoff)
 - [x] Graceful degradation khi Redis down
+
+### Baseline V1 (Chuc nang co ban E-commerce end-to-end) ✅
+- [x] Auth that luu MongoDB (`User` model, `scrypt` password hash, HMAC-SHA256 token)
+- [x] Ton kho that theo size (`stock` Map, `totalStock`, `inStock` tu dong dong bo)
+- [x] Gio hang dong bo MongoDB (`/api/cart/*`, chan them/sua vuot ton kho)
+- [x] Checkout & xu ly don hang dong bo tron ven (`ENABLE_ASYNC_INFRA=false`, khong can Redis): kiem tra/tru kho, tinh tien & coupon `FORM10` tren server, gui email xac nhan gia lap, chuyen `completed`
+- [x] Theo doi don hang that (`/orders` tra cuu MongoDB) + huy don tu dong hoan ton kho
+- [x] Admin CRUD san pham/ton kho + doi trang thai don hang truc tiep (tu hoan kho khi huy)
+- [x] Co che chuyen doi che do qua bien moi truong `ENABLE_ASYNC_INFRA=false/true` (dong bo Baseline V1 vs Redis/BullMQ/Cron nang cao)
 
 ### Giai doan 3: Cron Job & Outbox ✅
 - [x] Outbox Processor — quet Outbox pending moi 30s, day lai job vao queue

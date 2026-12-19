@@ -5,6 +5,16 @@ import FilterPanel from '../components/shop/FilterPanel';
 import ProductVCard from '../components/shop/ProductVCard';
 import GarmentSVG from '../components/svg/GarmentSVG';
 
+function normalizeText(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .trim();
+}
+
 export default function CatalogPage() {
   const fetchProducts = useProductStore((s) => s.fetchProducts);
   const products = useProductStore((s) => s.products);
@@ -21,13 +31,21 @@ export default function CatalogPage() {
   const filtered = useMemo(() => {
     let list = [...products];
 
-    // Category
+    // Category (khong phan biet dau tieng Viet)
     if (cat === 'new') list = list.filter((p) => p.tag === 'NEW');
     else if (cat === 'sale') list = list.filter((p) => p.oldPrice);
-    else if (cat !== 'all') list = list.filter((p) => p.type === cat || p.gender === cat);
+    else if (cat !== 'all') {
+      const target = normalizeText(cat);
+      list = list.filter(
+        (p) => normalizeText(p.type) === target || normalizeText(p.gender) === target,
+      );
+    }
 
     // Search
-    if (query) list = list.filter((p) => p.name.toLowerCase().includes(query.toLowerCase()));
+    if (query) {
+      const needle = normalizeText(query);
+      list = list.filter((p) => normalizeText(p.name).includes(needle));
+    }
 
     // Price
     if (priceRange === 'low') list = list.filter((p) => p.price < 300000);
@@ -113,4 +131,3 @@ export default function CatalogPage() {
     </div>
   );
 }
-

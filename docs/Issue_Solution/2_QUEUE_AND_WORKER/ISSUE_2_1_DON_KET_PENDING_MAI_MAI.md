@@ -150,3 +150,4 @@ KỊCH BẢN 1: Không có Queue & Worker (Đơn kẹt "pending" mãi mãi)
   2. `orderWorker.js` lắng nghe `order-processing`, tự động chuyển đơn `pending -> processing -> completed`, sau đó đẩy job sang `email-notification`.
   3. `emailWorker.js` lắng nghe `email-notification` và gửi email xác nhận cho khách.
 - **Điều kiện chạy test đối chứng:** Bật Docker Desktop + Redis (`docker-compose up -d`) để kiểm chứng sau khoảng ~1–2 giây đơn tự động chuyển `pending -> processing -> completed` và log gửi email xuất hiện.
+

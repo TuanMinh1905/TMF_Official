@@ -1,6 +1,16 @@
 import { create } from 'zustand';
 import { FALLBACK_PRODUCTS } from '../data/products';
 
+function normalizeText(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .trim();
+}
+
 const useProductStore = create((set, get) => ({
   products: [],
   loading: false,
@@ -41,9 +51,8 @@ const useProductStore = create((set, get) => ({
     let list = [...products];
 
     if (searchQuery) {
-      list = list.filter((p) =>
-        p.name.toLowerCase().includes(searchQuery.toLowerCase())
-      );
+      const needle = normalizeText(searchQuery);
+      list = list.filter((p) => normalizeText(p.name).includes(needle));
     }
 
     if (filter === 'sale') {
@@ -52,8 +61,9 @@ const useProductStore = create((set, get) => ({
       const favs = get().favorites;
       list = list.filter((p) => favs.has(p._id));
     } else if (filter !== 'all') {
+      const target = normalizeText(filter);
       list = list.filter(
-        (p) => p.type === filter || p.gender === filter
+        (p) => normalizeText(p.type) === target || normalizeText(p.gender) === target,
       );
     }
 
@@ -65,4 +75,3 @@ const useProductStore = create((set, get) => ({
 }));
 
 export default useProductStore;
-

@@ -52,6 +52,76 @@ const useAdminStore = create((set, get) => ({
       console.error('Outbox fetch error:', err);
     }
   },
+
+  updateOrderStatus: async (orderId, status) => {
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        return { success: false, message: json.message || 'Cập nhật trạng thái thất bại' };
+      }
+      await Promise.all([get().fetchOrders(), get().fetchStats(), get().fetchProducts()]);
+      return { success: true, data: json.data };
+    } catch {
+      return { success: false, message: 'Không thể kết nối máy chủ' };
+    }
+  },
+
+  createProduct: async (payload) => {
+    try {
+      const res = await fetch('/api/products', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        return { success: false, message: json.message || 'Tạo sản phẩm thất bại' };
+      }
+      await Promise.all([get().fetchProducts(), get().fetchStats()]);
+      return { success: true, data: json.data };
+    } catch {
+      return { success: false, message: 'Không thể kết nối máy chủ' };
+    }
+  },
+
+  updateProduct: async (productId, payload) => {
+    try {
+      const res = await fetch(`/api/products/${encodeURIComponent(productId)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        return { success: false, message: json.message || 'Cập nhật sản phẩm thất bại' };
+      }
+      await Promise.all([get().fetchProducts(), get().fetchStats()]);
+      return { success: true, data: json.data };
+    } catch {
+      return { success: false, message: 'Không thể kết nối máy chủ' };
+    }
+  },
+
+  deleteProduct: async (productId) => {
+    try {
+      const res = await fetch(`/api/products/${encodeURIComponent(productId)}`, {
+        method: 'DELETE',
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        return { success: false, message: json.message || 'Xóa sản phẩm thất bại' };
+      }
+      await Promise.all([get().fetchProducts(), get().fetchStats()]);
+      return { success: true };
+    } catch {
+      return { success: false, message: 'Không thể kết nối máy chủ' };
+    }
+  },
 }));
 
 export default useAdminStore;

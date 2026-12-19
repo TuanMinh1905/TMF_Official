@@ -1,11 +1,10 @@
 import mongoose from 'mongoose';
-import { redisConnection } from './redis.js';
 
 /**
  * Dang ky xu ly tat he thong an toan khi nhan SIGINT hoac SIGTERM:
- * dung cron intervals, dong HTTP server, Redis va MongoDB.
+ * dung cron intervals, dong HTTP server, Redis (neu co) va MongoDB.
  */
-export function setupGracefulShutdown(server, cronIntervals = []) {
+export function setupGracefulShutdown(server, cronIntervals = [], redisConn = null) {
   let isShuttingDown = false;
 
   async function shutdown(signal) {
@@ -48,14 +47,16 @@ export function setupGracefulShutdown(server, cronIntervals = []) {
       });
     }
 
-    try {
-      if (redisConnection && redisConnection.status !== 'end') {
-        await redisConnection.quit();
-        console.log('[Shutdown] Da dong ket noi Redis');
+    if (redisConn) {
+      try {
+        if (redisConn.status !== 'end') {
+          await redisConn.quit();
+          console.log('[Shutdown] Da dong ket noi Redis');
+        }
+      } catch (err) {
+        console.error('[Shutdown] Loi dong ket noi Redis:', err.message);
+        redisConn?.disconnect();
       }
-    } catch (err) {
-      console.error('[Shutdown] Loi dong ket noi Redis:', err.message);
-      redisConnection?.disconnect();
     }
 
     try {

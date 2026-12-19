@@ -160,3 +160,4 @@ Thống kê độ trễ API:
   1. Tách việc nhận đơn khỏi việc xử lý đơn: API chỉ lưu `Order` + `Outbox` và đẩy job vào Redis Queue `order-processing` (vài mili-giây) rồi trả `HTTP 201` ngay lập tức cho tất cả 10 khách.
   2. `Order Worker` và `Email Worker` chạy nền ở phía sau xử lý từng job mà không làm khách phải treo màn hình checkout.
 - **Kỳ vọng khi Retest với Redis Queue:** Cả 10 request đồng thời đều nhận `HTTP 201` trong khoảng `< 100ms`, sau đó Worker xử lý toàn bộ 10 đơn về `completed` và gửi đủ 10 email ở background.
+

@@ -28,51 +28,49 @@ export const SECTION_RULES = {
   },
   shop: {
     title: 'Sản phẩm — Mới lên kệ',
-    purpose: 'Lưới sản phẩm với bộ lọc và sắp xếp. Hiển thị 8 sản phẩm chính.',
+    purpose: 'Lưới sản phẩm lấy trực tiếp từ MongoDB với bộ lọc, sắp xếp và tồn kho thật theo từng size.',
     steps: [
-      'Dùng các nút filter (Tất cả, Áo thun, Sale...) để lọc.',
+      'Dùng các nút filter (Tất cả, Áo thun, Sale...) để lọc (hỗ trợ cả tiếng Việt có/không dấu).',
       'Dùng dropdown sắp xếp theo giá hoặc mới nhất.',
-      'Click vào sản phẩm để xem chi tiết.',
-      'Chọn size → Click "Thêm vào giỏ hàng".',
+      'Click vào sản phẩm để xem chi tiết và số lượng tồn kho từng size.',
+      'Chọn size còn hàng → Click "Thêm vào giỏ hàng" (đồng bộ DB, chặn vượt tồn kho).',
       'Click icon ♡ để thêm vào yêu thích.',
     ],
   },
   cart: {
-    title: 'Giỏ hàng',
-    purpose: 'Quản lý sản phẩm đã chọn mua. Dữ liệu lưu trên trình duyệt (localStorage).',
+    title: 'Giỏ hàng & Thanh toán (Baseline V1)',
+    purpose: 'Quản lý giỏ hàng đồng bộ thật với MongoDB qua sessionId và xử lý đặt hàng/trừ kho/gửi email xác nhận ngay trong API.',
     steps: [
-      'Click icon giỏ hàng trên thanh nav để mở.',
-      'Thay đổi số lượng bằng nút +/−.',
-      'Click "Thanh toán" để tiến hành đặt hàng (giả lập).',
-      'Giỏ hàng được lưu khi đóng trình duyệt.',
+      'Mỗi thao tác thêm/sửa/xóa sản phẩm gọi API /api/cart và kiểm tra tồn kho theo size.',
+      'Áp dụng mã ưu đãi FORM10 để giảm 10% tạm tính.',
+      'Trang Checkout gọi POST /api/orders tạo đơn, trừ kho, gửi email xác nhận đồng bộ và chuyển sang /success.',
+      'Trang Đơn hàng (/orders) tra cứu từ MongoDB và hỗ trợ hủy đơn (tự động hoàn lại tồn kho).',
     ],
   },
   orderQueue: {
     title: 'Hệ thống Queue & Worker',
-    purpose: 'Xử lý đơn hàng bất đồng bộ qua BullMQ + Redis. Khi đặt hàng, API trả response ngay — Order Worker và Email Worker xử lý ở background.',
+    purpose: 'Chế độ nâng cao (ENABLE_ASYNC_INFRA=true) xử lý đơn hàng bất đồng bộ qua BullMQ + Redis. Ở Baseline V1 (mặc định), đơn được xử lý đồng bộ trọn vẹn trong API để làm mốc đo hiệu năng.',
     steps: [
-      'Khách đặt hàng → API tạo order (pending) và đẩy job vào Redis queue.',
-      'Order Worker nhận job → chuyển trạng thái pending → processing → completed.',
-      'Order Worker đẩy tiếp email job vào Email Queue.',
-      'Email Worker nhận job → gửi email xác nhận (hiện tại console.log giả lập).',
-      'Nếu worker crash, job vẫn nằm trong Redis — restart sẽ tự xử lý tiếp.',
-      'Nếu job fail, BullMQ tự retry tối đa 3 lần với exponential backoff.',
+      'Ở Baseline V1: API tạo đơn → trừ kho → gửi email xác nhận đồng bộ → trả HTTP 201 (status: completed).',
+      'Khi bật ENABLE_ASYNC_INFRA=true: API tạo order (pending) và đẩy job vào Redis queue.',
+      'Order Worker nhận job → chuyển trạng thái pending → processing → completed → đẩy email job.',
+      'Email Worker nhận job → gửi email xác nhận ở background.',
     ],
   },
   sandbox: {
     title: 'Sandbox & Hạ tầng (Infra)',
     purpose: 'Bảo vệ API và hỗ trợ phát triển: chế độ Sandbox chỉ đọc, giới hạn tốc độ truy cập (Rate Limiter), ghi log request dev, đóng kết nối an toàn (Graceful Shutdown) và Docker dev UI.',
     steps: [
-      'Bật SANDBOX_MODE=true trong .env để chặn các thao tác ghi (POST/PUT/DELETE), chỉ cho phép GET.',
+      'Bật SANDBOX_MODE=true trong .env để chặn các thao tác ghi (POST/PUT/PATCH/DELETE), chỉ cho phép GET.',
       'Rate Limiter giới hạn tối đa 100 request/phút theo IP, trả về 429 khi vượt ngưỡng.',
       'Request Logger tự động ghi log [API] METHOD /path STATUS TIMEms trong môi trường development.',
       'Chạy npm run docker:dev để khởi động kèm Mongo Express (8081) và Redis Commander (8082).',
-      'Khi nhận SIGINT/SIGTERM, Graceful Shutdown dừng cron, đóng HTTP server, Redis và MongoDB an toàn.',
+      'Khi nhận SIGINT/SIGTERM, Graceful Shutdown dừng cron (nếu bật), đóng HTTP server, Redis (nếu bật) và MongoDB an toàn.',
     ],
   },
   cronOutbox: {
     title: 'Hệ thống Cron Job & Outbox Pattern',
-    purpose: 'Đảm bảo không mất sự kiện khi Redis lỗi (Outbox Recovery), nhắc giỏ hàng bỏ quên và tổng hợp báo cáo ngày tự động.',
+    purpose: 'Chạy khi ENABLE_ASYNC_INFRA=true để đảm bảo không mất sự kiện khi Redis lỗi (Outbox Recovery), nhắc giỏ hàng bỏ quên và tổng hợp báo cáo ngày tự động.',
     steps: [
       'Outbox Processor quét các bản ghi pending mỗi 30 giây để đẩy lại vào queue hoặc xử lý sự kiện.',
       'Abandoned Cart Cron quét giỏ hàng không hoạt động quá 30 phút (demo 60s/lần) và ghi sự kiện CART_ABANDONED vào Outbox.',
@@ -82,17 +80,17 @@ export const SECTION_RULES = {
   },
   admin: {
     title: 'Trang quản trị — Admin Dashboard',
-    purpose: 'Bảng điều khiển dành cho quản trị viên. Xem tổng quan hệ thống, quản lý đơn hàng, sản phẩm, và theo dõi các tiến trình nền (Queue, Cron, Outbox).',
+    purpose: 'Bảng điều khiển quản lý thật trên MongoDB: tổng quan doanh thu, cập nhật trạng thái đơn (tự hoàn kho khi hủy), CRUD sản phẩm & tồn kho theo size, và theo dõi hệ thống nền.',
     steps: [
-      'Tab Tổng quan: Xem thống kê nhanh — tổng sản phẩm, đơn hàng, doanh thu.',
-      'Tab Đơn hàng: Danh sách đơn hàng, click để xem chi tiết từng đơn.',
-      'Tab Sản phẩm: Quản lý kho hàng, trạng thái tồn kho.',
-      'Tab Hệ thống: Theo dõi Outbox, Queue, Cron Job đang chạy.',
+      'Tab Tổng quan: Xem thống kê tổng sản phẩm, đơn hàng, doanh thu và biểu đồ trạng thái.',
+      'Tab Đơn hàng: Sắp xếp, mở rộng xem chi tiết địa chỉ/thanh toán/email, và đổi trạng thái trực tiếp.',
+      'Tab Sản phẩm: Thêm sản phẩm mới, sửa giá/thông tin/tồn kho từng size, hoặc xóa sản phẩm.',
+      'Tab Hệ thống: Theo dõi Outbox, Queue, Cron Job (hoạt động khi bật ENABLE_ASYNC_INFRA=true).',
     ],
   },
   cronJobs: {
     title: 'Hệ thống Cron Job',
-    purpose: 'Các tác vụ chạy định kỳ: Outbox Processor (30s), Nhắc giỏ hàng bỏ quên (60s), Báo cáo ngày (2 phút). Trong production, thời gian sẽ dài hơn.',
+    purpose: 'Các tác vụ chạy định kỳ khi ENABLE_ASYNC_INFRA=true: Outbox Processor (30s), Nhắc giỏ hàng bỏ quên (60s), Báo cáo ngày (2 phút).',
     steps: [
       'Outbox Processor: Quét bảng Outbox mỗi 30 giây, đẩy lại job thất bại vào queue.',
       'Abandoned Cart: Tìm giỏ hàng bỏ quên (>30 phút không cập nhật), gửi nhắc nhở.',
@@ -100,4 +98,3 @@ export const SECTION_RULES = {
     ],
   },
 };
-

@@ -10,6 +10,10 @@ const STATUS_META = {
     label: 'Đang xử lý',
     badgeClass: 'bg-blue-100 text-blue-800 border border-blue-300',
   },
+  shipping: {
+    label: 'Đang giao',
+    badgeClass: 'bg-amber-100 text-amber-800 border border-amber-300',
+  },
   completed: {
     label: 'Hoàn thành',
     badgeClass: 'bg-green-100 text-green-800 border border-green-300',
@@ -37,7 +41,7 @@ function safePrice(amount) {
   return formatPrice(Number(amount) || 0);
 }
 
-export default function OrderTable({ orders = [], compact = false }) {
+export default function OrderTable({ orders = [], compact = false, onUpdateStatus }) {
   const [expandedId, setExpandedId] = useState(null);
   const [sortField, setSortField] = useState('createdAt');
   const [sortDir, setSortDir] = useState('desc');
@@ -99,7 +103,7 @@ export default function OrderTable({ orders = [], compact = false }) {
 
   return (
     <div className="border border-[#d8cfc6] bg-paper overflow-x-auto">
-      <table className="w-full text-left border-collapse min-w-[640px]">
+      <table className="w-full text-left border-collapse min-w-[680px]">
         <thead>
           <tr className="bg-muted text-[11px] uppercase tracking-[1.2px] text-ink/80 border-b border-[#d8cfc6]">
             <th
@@ -143,6 +147,11 @@ export default function OrderTable({ orders = [], compact = false }) {
               label: order.status || 'N/A',
               badgeClass: 'bg-muted text-ink border border-[#d8cfc6]',
             };
+            const addrParts = [
+              order.shippingAddress?.address,
+              order.shippingAddress?.ward,
+              order.shippingAddress?.city,
+            ].filter(Boolean);
 
             return (
               <Fragment key={rowId}>
@@ -162,10 +171,24 @@ export default function OrderTable({ orders = [], compact = false }) {
                   <td className="py-3.5 px-4 font-bold text-ink">
                     {safePrice(order.totalAmount)}
                   </td>
-                  <td className="py-3.5 px-4">
-                    <span className={`inline-block px-2.5 py-0.5 text-xs font-semibold rounded-full ${statusInfo.badgeClass}`}>
-                      {statusInfo.label}
-                    </span>
+                  <td className="py-3.5 px-4" onClick={(e) => !compact && onUpdateStatus && e.stopPropagation()}>
+                    {!compact && onUpdateStatus ? (
+                      <select
+                        value={order.status}
+                        onChange={(e) => onUpdateStatus(order._id, e.target.value)}
+                        className={`text-xs font-semibold px-2 py-1 border bg-white cursor-pointer ${statusInfo.badgeClass}`}
+                      >
+                        <option value="pending">Chờ xử lý</option>
+                        <option value="processing">Đang xử lý</option>
+                        <option value="shipping">Đang giao</option>
+                        <option value="completed">Hoàn thành</option>
+                        <option value="cancelled">Đã hủy</option>
+                      </select>
+                    ) : (
+                      <span className={`inline-block px-2.5 py-0.5 text-xs font-semibold rounded-full ${statusInfo.badgeClass}`}>
+                        {statusInfo.label}
+                      </span>
+                    )}
                   </td>
                   <td className="py-3.5 px-4 text-xs text-ink/75">
                     {formatDate(order.createdAt)}
@@ -179,13 +202,16 @@ export default function OrderTable({ orders = [], compact = false }) {
                   <tr className="bg-muted/30">
                     <td colSpan={6} className="px-4 py-4">
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-                        <div className="bg-paper border border-[#e6ddd4] p-3">
+                        <div className="bg-paper border border-[#e6ddd4] p-3 space-y-1">
                           <div className="uppercase tracking-wider text-accent font-bold mb-1.5">
                             Thông tin khách hàng
                           </div>
                           <p><span className="text-ink/60">Tên:</span> {order.customerName || '—'}</p>
                           <p><span className="text-ink/60">Email:</span> {order.customerEmail || '—'}</p>
                           <p><span className="text-ink/60">SĐT:</span> {order.customerPhone || '—'}</p>
+                          <p><span className="text-ink/60">Địa chỉ:</span> {addrParts.length ? addrParts.join(', ') : '—'}</p>
+                          <p><span className="text-ink/60">Thanh toán:</span> {order.paymentMethod === 'transfer' ? 'Chuyển khoản' : 'COD'}</p>
+                          <p><span className="text-ink/60">Email xác nhận:</span> {order.emailSent ? 'Đã gửi' : 'Chưa gửi'}</p>
                         </div>
 
                         <div className="md:col-span-2 bg-paper border border-[#e6ddd4] p-3">

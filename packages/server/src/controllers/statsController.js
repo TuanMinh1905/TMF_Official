@@ -15,19 +15,18 @@ export async function getDashboardStats(_req, res, next) {
         { $match: { status: { $ne: 'cancelled' } } },
         { $group: { _id: null, total: { $sum: '$totalAmount' } } },
       ]),
-      Order.aggregate([
-        { $group: { _id: '$status', count: { $sum: 1 } } },
-      ]),
+      Order.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
       Order.find()
         .sort({ createdAt: -1 })
         .limit(10)
-        .select('orderNumber customerName customerEmail totalAmount status createdAt items'),
+        .select('orderNumber customerName customerEmail customerPhone shippingAddress paymentMethod emailSent totalAmount status createdAt items'),
     ]);
 
     const revenue = revenueAgg[0]?.total || 0;
     const ordersByStatus = {
       pending: 0,
       processing: 0,
+      shipping: 0,
       completed: 0,
       cancelled: 0,
     };

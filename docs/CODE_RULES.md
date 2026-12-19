@@ -95,9 +95,13 @@
 - Sandbox middleware: check SANDBOX_MODE env, chan POST/PUT/DELETE
 
 ## 11. Infra rules
-- Graceful shutdown: xu ly SIGINT + SIGTERM, dong cron → HTTP → Redis → MongoDB
+- Graceful shutdown: xu ly SIGINT + SIGTERM, dong cron (neu co) → HTTP → Redis (neu co) → MongoDB
+- Che do chay mac dinh `ENABLE_ASYNC_INFRA=false` (Baseline V1 thuan MongoDB, khong static import Redis/Queue/Worker/Cron)
+- Bat `ENABLE_ASYNC_INFRA=true` de kich hoat Redis + BullMQ Workers + Crons khi thuc hanh toi uu hieu nang
 - Sandbox mode: bat/tat qua bien moi truong SANDBOX_MODE=true/false
 - .env.example luon cap nhat khi them bien moi truong moi
+- Auth token dung Node built-in `crypto` (scrypt + HMAC-SHA256), khong luu mat khau plain text
+- Ton kho theo size dung Mongoose `Map` (`stock`), luon goi `product.markModified('stock')` truoc `product.save()`
 
 ## 12. Quy tac 4 viec sau moi task
 1. **Auto Push**: `git add . && git commit -m "mô tả tiếng Việt" && git push`

@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import useCartStore from '../store/cartStore';
 import useUiStore from '../store/uiStore';
@@ -7,21 +6,42 @@ import OrderSummary from '../components/cart/OrderSummary';
 
 export default function CartPage() {
   const items = useCartStore((s) => s.items);
+  const couponCode = useCartStore((s) => s.couponCode);
+  const setCouponCode = useCartStore((s) => s.setCouponCode);
   const updateQty = useCartStore((s) => s.updateQty);
   const removeItem = useCartStore((s) => s.removeItem);
   const getSubtotal = useCartStore((s) => s.getSubtotal);
   const showToast = useUiStore((s) => s.showToast);
-  const [couponApplied, setCouponApplied] = useState(false);
 
+  const couponApplied = couponCode === 'FORM10';
   const subtotal = getSubtotal();
   const shipping = subtotal >= 699000 || !items.length ? 0 : 30000;
   const discount = couponApplied ? Math.round(subtotal * 0.1) : 0;
-  const total = subtotal + shipping - discount;
+  const total = Math.max(0, subtotal + shipping - discount);
 
   const handleCoupon = (code) => {
-    const applied = code === 'FORM10';
-    setCouponApplied(applied);
-    showToast(applied ? 'Đã áp dụng FORM10' : 'Mã ưu đãi không hợp lệ');
+    const clean = String(code || '').trim().toUpperCase();
+    if (clean === 'FORM10') {
+      setCouponCode('FORM10');
+      showToast('Đã áp dụng mã ưu đãi FORM10 (giảm 10%)');
+    } else {
+      setCouponCode('');
+      showToast('Mã ưu đãi không hợp lệ');
+    }
+  };
+
+  const handleUpdateQty = async (index, delta) => {
+    const result = await updateQty(index, delta);
+    if (result && !result.success) {
+      showToast(result.message);
+    }
+  };
+
+  const handleRemove = async (index) => {
+    const result = await removeItem(index);
+    if (result && !result.success) {
+      showToast(result.message);
+    }
   };
 
   return (
@@ -41,10 +61,10 @@ export default function CartPage() {
           <div>
             {items.map((item, i) => (
               <CartRow
-                key={i}
+                key={item._id || `${item.productId}-${item.size}-${i}`}
                 item={item}
-                onUpdateQty={(delta) => updateQty(i, delta)}
-                onRemove={() => removeItem(i)}
+                onUpdateQty={(delta) => handleUpdateQty(i, delta)}
+                onRemove={() => handleRemove(i)}
               />
             ))}
             <p className="mt-4">
@@ -81,4 +101,3 @@ export default function CartPage() {
     </div>
   );
 }
-

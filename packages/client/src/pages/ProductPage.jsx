@@ -5,6 +5,7 @@ import useCartStore from '../store/cartStore';
 import useUiStore from '../store/uiStore';
 import GarmentSVG from '../components/svg/GarmentSVG';
 import ProductVCard from '../components/shop/ProductVCard';
+import SizeSelector from '../components/product/SizeSelector';
 import { formatPrice } from '../utils/format';
 
 const COLOR_NAMES = {
@@ -25,10 +26,18 @@ export default function ProductPage() {
 
   const [selectedColor, setSelectedColor] = useState('');
   const [selectedSize, setSelectedSize] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => { fetchProducts(); }, [fetchProducts]);
   useEffect(() => {
-    if (product) { setSelectedColor(product.color); setSelectedSize(''); }
+    if (product) {
+      setSelectedColor(product.color);
+      const stock = product.stock || {};
+      const hasStockInfo = Object.keys(stock).length > 0;
+      const sizes = product.sizes || (product.shape === 'bag' ? ['One size'] : ['S', 'M', 'L', 'XL']);
+      const firstAvailable = sizes.find((s) => !hasStockInfo || Number(stock[s] ?? 0) > 0);
+      setSelectedSize(firstAvailable || '');
+    }
   }, [product]);
 
   if (!product) {
@@ -44,12 +53,22 @@ export default function ProductPage() {
   }
 
   const sizes = product.sizes || (product.shape === 'bag' ? ['One size'] : ['S', 'M', 'L', 'XL']);
+  const stock = product.stock || {};
+  const hasStockInfo = Object.keys(stock).length > 0;
+  const selectedQty = hasStockInfo && selectedSize ? Number(stock[selectedSize] ?? 0) : null;
+  const isOutOfStock = hasStockInfo && (!selectedSize || selectedQty <= 0);
   const isFav = favorites.has(product._id);
   const related = products.filter((p) => p._id !== product._id).slice(0, 3);
 
-  const handleAdd = () => {
+  const handleAdd = async () => {
     if (!selectedSize) { showToast('Vui lòng chọn kích cỡ.'); return; }
-    addItem(product, selectedSize, 1);
+    setSubmitting(true);
+    const result = await addItem(product, selectedSize, 1, selectedColor || product.color);
+    setSubmitting(false);
+    if (!result.success) {
+      showToast(result.message);
+      return;
+    }
     showToast('Đã thêm vào giỏ hàng');
   };
 
@@ -122,26 +141,31 @@ export default function ProductPage() {
             ))}
           </div>
 
-          {/* Sizes */}
+          {/* Sizes & Stock */}
           <p className="font-bold text-sm">Kích cỡ</p>
-          <div className="flex gap-2 my-2.5">
-            {sizes.map((s) => (
-              <button
-                key={s}
-                onClick={() => setSelectedSize(s)}
-                className={`border px-4 py-3 text-sm min-w-[48px] ${
-                  s === selectedSize
-                    ? 'bg-ink text-white border-ink'
-                    : 'border-[#bfb2a7]'
-                }`}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
+          <SizeSelector
+            sizes={sizes}
+            stock={stock}
+            selected={selectedSize}
+            onChange={setSelectedSize}
+          />
+          {hasStockInfo && (
+            <p className={`text-xs mb-3 font-semibold ${isOutOfStock ? 'text-red-700' : 'text-[#5b6950]'}`}>
+              {selectedSize
+                ? selectedQty > 0
+                  ? `Size ${selectedSize}: Còn ${selectedQty} sản phẩm`
+                  : `Size ${selectedSize}: Hết hàng`
+                : 'Sản phẩm hiện đã hết hàng'}
+            </p>
+          )}
 
-          <button onClick={handleAdd} className="w-full bg-ink text-white py-4 font-bold text-[13px] mt-4 hover:bg-accent transition-colors">
-            Thêm vào giỏ hàng ↗
+          <button
+            type="button"
+            disabled={isOutOfStock || submitting}
+            onClick={handleAdd}
+            className="w-full bg-ink text-white py-4 font-bold text-[13px] mt-2 hover:bg-accent transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {isOutOfStock ? 'Hết hàng' : submitting ? 'Đang thêm...' : 'Thêm vào giỏ hàng ↗'}
           </button>
 
           <button
@@ -152,24 +176,24 @@ export default function ProductPage() {
           </button>
 
           <div className="bg-[#e1e5da] p-3.5 text-[13px] leading-relaxed mt-4">
-            Giao hàng toàn quốc · Chính sách đổi trả minh họa 14 ngày
+            Giao hàng toàn quốc · Miễn phí vận chuyển cho đơn từ 699.000₫
           </div>
 
           {/* Accordions */}
           <details open className="border-t border-[#ddd3c9] py-4 mt-4">
             <summary className="cursor-pointer font-semibold">Chi tiết sản phẩm</summary>
             <p className="leading-relaxed text-[#756b65] mt-2">
-              Phom dáng thoải mái, màu sắc trung tính dễ phối. Thông số và chất liệu sẽ được cập nhật khi có hàng thật.
+              Phom dáng thoải mái, màu sắc trung tính dễ phối. Tồn kho được đồng bộ trực tiếp với MongoDB.
             </p>
           </details>
           <details className="border-t border-[#ddd3c9] py-4">
             <summary className="cursor-pointer font-semibold">Chất liệu & bảo quản</summary>
             <p className="leading-relaxed text-[#756b65] mt-2">
-              Giặt nhẹ, phơi trong bóng râm. Thông tin chỉ để minh họa giao diện.
+              Giặt nhẹ, phơi trong bóng râm để giữ màu và phom áo bền đẹp.
             </p>
           </details>
           <details className="border-t border-[#ddd3c9] py-4">
-            <summary className="cursor-pointer font-semibold">Bảng kích thước (minh họa)</summary>
+            <summary className="cursor-pointer font-semibold">Bảng kích thước</summary>
             <table className="w-full border-collapse text-[13px] mt-2">
               <thead>
                 <tr><th className="p-2.5 border-b border-[#ddd3c9] text-left">Size</th><th className="p-2.5 border-b border-[#ddd3c9] text-left">Ngang (cm)</th><th className="p-2.5 border-b border-[#ddd3c9] text-left">Dài (cm)</th></tr>
@@ -184,7 +208,7 @@ export default function ProductPage() {
           <details className="border-t border-[#ddd3c9] py-4">
             <summary className="cursor-pointer font-semibold">Giao hàng & đổi trả</summary>
             <p className="leading-relaxed text-[#756b65] mt-2">
-              Phí giao hàng demo 30.000₫, miễn phí từ 699.000₫.
+              Phí giao hàng 30.000₫, miễn phí từ 699.000₫. Mã ưu đãi: FORM10 (giảm 10%).
             </p>
           </details>
         </div>
@@ -204,4 +228,3 @@ export default function ProductPage() {
     </div>
   );
 }
-
