@@ -172,3 +172,106 @@ Thống kê độ trễ Checkout (Baseline V1 đồng bộ):
   2. API chỉ kiểm tra/trừ kho, tạo `Order` + `Outbox`, đẩy job vào Redis Queue `order-processing` rồi trả `HTTP 201` ngay lập tức (vài mili-giây).
   3. `Order Worker` và `Email Worker` chạy nền ở phía sau để chuyển `processing -> completed` và gửi email xác nhận.
 - **Kỳ vọng khi Retest với Redis Queue:** Cả 10 request đồng thời đều nhận `HTTP 201` trong `< 100ms`, sau đó Worker xử lý toàn bộ 10 đơn về `completed` và gửi đủ 10 email ở background.
+
+---
+
+## 5. Tự thực hành chạy tay từng bước (Step-by-step không dùng script)
+
+> Phần này **tách biệt hoàn toàn** với phần tái hiện bằng script ở trên. Mọi lệnh dưới đây viết chuẩn cho **Windows PowerShell 5.1** để cậu tự bật server thật, tự gọi API, tự đo thời gian và tự kiểm chứng bằng mắt.
+
+### Chuẩn bị
+Mở **2 cửa sổ PowerShell** đều đứng ở thư mục gốc `c:\Users\GP\Desktop\Learn`:
+- **Terminal 1:** chạy Backend Server thật.
+- **Terminal 2:** gõ từng lệnh test.
+
+### Bước 1 — Terminal 1: Bật Server Baseline V1 thật (chờ email 2 giây/đơn)
+
+```powershell
+$env:ENABLE_ASYNC_INFRA="false"
+$env:ORDER_PROCESS_DELAY_MS="2000"
+$env:SIMULATE_EMAIL_ERROR="false"
+node packages/server/src/index.js
+```
+
+> Đợi tới khi thấy dòng `TMF Server chay tai port 5000` và `[Mode] Baseline V1 (xu ly dong bo trong API, chi can MongoDB)`.
+
+### Bước 2 — Terminal 2: Lấy 1 sản phẩm thật còn tồn kho Size `M`
+
+```powershell
+$prod = (Invoke-RestMethod "http://localhost:5000/api/products").data | Where-Object { $_.stock.M -ge 5 } | Select-Object -First 1
+$prod | Select-Object _id, name, price, @{Name="stock_M"; Expression={$_.stock.M}}
+```
+
+> Ghi nhớ con số `stock_M` hiện tại (ví dụ: `18`).
+
+### Bước 3 — Terminal 2: Thêm sản phẩm vào giỏ hàng thật trên MongoDB
+
+```powershell
+$sessionId = "tay_21_$(Get-Date -Format 'HHmmss')"
+$cartBody = @{
+  sessionId = $sessionId
+  productId = $prod._id
+  size = "M"
+  qty = 1
+} | ConvertTo-Json
+Invoke-RestMethod -Uri "http://localhost:5000/api/cart" -Method Post -ContentType "application/json; charset=utf-8" -Body $cartBody | ConvertTo-Json -Depth 4
+```
+
+### Bước 4 — Terminal 2: Đặt 1 đơn lẻ và tự đo thời gian phản hồi
+
+```powershell
+$orderBody = @{
+  sessionId = $sessionId
+  customerName = "Khach Chay Tay 2.1"
+  customerEmail = "test-tay-21@tmf.local"
+  customerPhone = "0900000021"
+  shippingAddress = @{ city = "TP.HCM"; ward = "Ben Nghe"; address = "1 Le Loi" }
+  paymentMethod = "COD"
+} | ConvertTo-Json -Depth 4
+
+$elapsed = Measure-Command {
+  $res = Invoke-RestMethod -Uri "http://localhost:5000/api/orders" -Method Post -ContentType "application/json; charset=utf-8" -Body $orderBody
+}
+Write-Host "Thoi gian cho 1 don: $([math]::Round($elapsed.TotalMilliseconds)) ms"
+$res.data | Select-Object orderNumber, status, emailSent, totalAmount
+```
+
+> **Điều cậu sẽ tận mắt thấy:**
+> - **Terminal 2:** `status = completed`, `emailSent = True` (chức năng cơ bản chạy chuẩn), nhưng `Thoi gian cho 1 don` khoảng **`~2000 ms`** — khách phải đứng nhìn nút quay đúng 2 giây!
+> - **Terminal 1:** In khung `[Email Service] GUI EMAIL XAC NHAN DON HANG` **trước khi** dòng `[API] POST /api/orders 201 ...ms` kết thúc.
+
+### Bước 5 — Terminal 2: Tự gửi liên tiếp 5 đơn (cảm nhận độ trễ cộng dồn)
+
+```powershell
+$totalMs = 0
+1..5 | ForEach-Object {
+  $body = @{
+    customerName = "Khach #$_"
+    customerEmail = "test-tay-21@tmf.local"
+    customerPhone = "0900000021"
+    shippingAddress = @{ city = "TP.HCM"; ward = "Ben Nghe"; address = "$_ Le Loi" }
+    paymentMethod = "COD"
+    items = @(@{ productId = $prod._id; name = $prod.name; size = "M"; qty = 1 })
+  } | ConvertTo-Json -Depth 4
+
+  $sw = Measure-Command {
+    $r = Invoke-RestMethod -Uri "http://localhost:5000/api/orders" -Method Post -ContentType "application/json; charset=utf-8" -Body $body
+  }
+  $ms = [math]::Round($sw.TotalMilliseconds)
+  $totalMs += $ms
+  Write-Host "Don #$_ ($($r.data.orderNumber)) -> cho $ms ms | tich luy $totalMs ms"
+}
+```
+
+> **Điều cậu sẽ tận mắt thấy:** Nếu 1 kênh xử lý hậu cần/SMTP chỉ xử lý được 1 đơn/2s, tổng thời gian chờ cộng dồn lên **~10,000 ms (10 giây)** cho 5 khách. Nhân lên 1,000 khách sẽ thành ~2,000 giây (~33 phút).
+
+### Bước 6 — Dọn dẹp sau khi test xong
+
+1. Ở **Terminal 1**, nhấn `Ctrl + C` để tắt server.
+2. Ở **Terminal 2**, xóa các đơn test và reset tồn kho:
+
+```powershell
+node -e "import('mongoose').then(async ({default: m}) => { await m.connect('mongodb://localhost:27017/tmf'); const d = await m.connection.db.collection('orders').deleteMany({ customerEmail: 'test-tay-21@tmf.local' }); console.log('Da xoa:', d.deletedCount); await m.disconnect(); })"
+npm run seed
+```
+

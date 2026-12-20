@@ -134,3 +134,86 @@ Error: SMTP connection timeout (503 Service Unavailable)
   1. Tách riêng 2 queue độc lập: `order-processing` (`orderWorker.js`) và `email-notification` (`emailWorker.js`).
   2. API chỉ ghi đơn + trừ kho + đẩy job `order-processing` rồi trả `HTTP 201`.
   3. Nếu Email Worker / SMTP chết: **đơn hàng vẫn `completed` bình thường**, không ảnh hưởng khách hàng; job email tự động retry tối đa 3 lần (exponential backoff), hết lượt sẽ nằm trong danh sách `failed` để xử lý lại sau.
+
+---
+
+## 5. Tự thực hành chạy tay từng bước (Step-by-step không dùng script)
+
+> Phần này **tách biệt hoàn toàn** với phần tái hiện bằng script ở trên. Mọi lệnh dưới đây viết chuẩn cho **Windows PowerShell 5.1** để cậu tự kích hoạt lỗi SMTP, tự thấy `HTTP 500` và tự soi MongoDB thấy kho đã trừ + đơn kẹt `processing`.
+
+### Chuẩn bị
+Mở **2 cửa sổ PowerShell** đều đứng ở thư mục gốc `c:\Users\GP\Desktop\Learn`:
+- **Terminal 1:** chạy Backend Server thật (cố tình bật lỗi SMTP).
+- **Terminal 2:** gõ từng lệnh gọi API và soi kết quả.
+
+### Bước 1 — Terminal 1: Bật Server Baseline V1 thật với lỗi SMTP giả lập
+
+```powershell
+$env:ENABLE_ASYNC_INFRA="false"
+$env:ORDER_PROCESS_DELAY_MS="500"
+$env:SIMULATE_EMAIL_ERROR="true"
+node packages/server/src/index.js
+```
+
+> Đợi tới khi thấy dòng `TMF Server chay tai port 5000`.
+
+### Bước 2 — Terminal 2: Kiểm tra tồn kho Size `M` TRƯỚC khi đặt hàng
+
+```powershell
+$prod = (Invoke-RestMethod "http://localhost:5000/api/products").data | Where-Object { $_.stock.M -ge 5 } | Select-Object -First 1
+Write-Host "TRUOC KHI DAT -> ID: $($prod._id) | Ten: $($prod.name) | Kho M: $($prod.stock.M)"
+```
+
+### Bước 3 — Terminal 2: Gửi đơn hàng thật và bắt lỗi `HTTP 500`
+
+```powershell
+$orderBody = @{
+  customerName = "Khach Gap Loi SMTP"
+  customerEmail = "test-tay-22@tmf.local"
+  customerPhone = "0900000022"
+  shippingAddress = @{ city = "Ha Noi"; ward = "Trang Tien"; address = "10 Pho Hue" }
+  paymentMethod = "COD"
+  items = @(@{ productId = $prod._id; name = $prod.name; size = "M"; qty = 1 })
+} | ConvertTo-Json -Depth 4
+
+try {
+  Invoke-RestMethod -Uri "http://localhost:5000/api/orders" -Method Post -ContentType "application/json; charset=utf-8" -Body $orderBody
+} catch {
+  $statusCode = [int]$_.Exception.Response.StatusCode
+  $errBody = $_.ErrorDetails.Message
+  Write-Host "HTTP STATUS: $statusCode"
+  Write-Host "SERVER TRA VE: $errBody"
+}
+```
+
+> **Điều cậu sẽ tận mắt thấy:**
+> - **Terminal 2:** `HTTP STATUS: 500` và `SERVER TRA VE: {"success":false,"message":"SMTP connection timeout (503 Service Unavailable)"}`.
+> - **Terminal 1:** In stack trace đỏ `Error: SMTP connection timeout (503 Service Unavailable)` tại `emailService.js` → `orderController.js`.
+
+### Bước 4 — Terminal 2: Tự kiểm tra lại Kho & Đơn hàng trong MongoDB
+
+```powershell
+$afterProd = (Invoke-RestMethod "http://localhost:5000/api/products/$($prod._id)").data
+Write-Host "SAU KHI LOI 500 -> Kho M: $($afterProd.stock.M)"
+
+$orders = (Invoke-RestMethod "http://localhost:5000/api/orders?email=test-tay-22@tmf.local").data
+$orders | Select-Object orderNumber, status, emailSent, totalAmount | Format-Table -AutoSize
+```
+
+> **Điều cậu sẽ tận mắt thấy:** Dù khách nhận báo lỗi **`HTTP 500`**, tồn kho `Kho M` **vẫn bị giảm đi 1** và đơn hàng **đã nằm trong DB với `status = processing`, `emailSent = False`**.
+
+### Bước 5 — Dọn dẹp sau khi test xong
+
+1. Ở **Terminal 1**, nhấn `Ctrl + C` để tắt server và gỡ biến lỗi SMTP:
+
+```powershell
+Remove-Item Env:SIMULATE_EMAIL_ERROR -ErrorAction SilentlyContinue
+```
+
+2. Ở **Terminal 2**, xóa đơn test và reset tồn kho:
+
+```powershell
+node -e "import('mongoose').then(async ({default: m}) => { await m.connect('mongodb://localhost:27017/tmf'); const d = await m.connection.db.collection('orders').deleteMany({ customerEmail: 'test-tay-22@tmf.local' }); console.log('Da xoa:', d.deletedCount); await m.disconnect(); })"
+npm run seed
+```
+

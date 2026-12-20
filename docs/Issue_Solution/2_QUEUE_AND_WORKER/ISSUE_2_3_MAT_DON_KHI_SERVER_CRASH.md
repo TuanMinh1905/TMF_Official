@@ -144,3 +144,89 @@ KỊCH BẢN 3: Server crash giữa chừng khi đang xử lý đơn (Mất đơ
   2. Khi Worker bị crash (`SIGKILL`) lúc job đang ở trạng thái `active`, job **không bị mất** vì vẫn nằm trong Redis.
   3. Khi Worker khởi động lại (hoặc có cơ chế Outbox / stalled recovery của BullMQ), job chưa hoàn tất sẽ được tự động lấy ra xử lý lại đến khi `completed` và gửi email xác nhận.
 - **Lưu ý mở rộng (trong sổ tay `3_VAN_DE_THUC_TE_THEO_KEYWORD.md`):** Khi đi sâu vào production, cần xử lý thêm `#05 W-01` (Worker idempotent), `#06 W-04` (Graceful shutdown worker), `#07 INF-01` (Redis persistence volume/AOF).
+
+---
+
+## 5. Tự thực hành chạy tay từng bước (Step-by-step không dùng script)
+
+> Phần này **tách biệt hoàn toàn** với phần tái hiện bằng script ở trên. Mọi lệnh dưới đây viết chuẩn cho **Windows PowerShell 5.1** để cậu tự tay "cúp điện" server đúng lúc đơn đang xử lý và tự kiểm chứng đơn kẹt `processing` sau khi bật lại.
+
+### Chuẩn bị
+Mở **2 cửa sổ PowerShell** đều đứng ở thư mục gốc `c:\Users\GP\Desktop\Learn` (có thể mở thêm **Terminal 3** nếu muốn bắn `Stop-Process -Force` thay cho bấm `Ctrl + C`):
+- **Terminal 1:** chạy Backend Server thật.
+- **Terminal 2:** gửi đơn hàng và kiểm tra lại sau khi crash.
+
+### Bước 1 — Terminal 1: Bật Server Baseline V1 thật (chờ email 8 giây để kịp tay tắt nóng)
+
+```powershell
+$env:ENABLE_ASYNC_INFRA="false"
+$env:ORDER_PROCESS_DELAY_MS="8000"
+$env:SIMULATE_EMAIL_ERROR="false"
+node packages/server/src/index.js
+```
+
+> Đợi tới khi thấy dòng `TMF Server chay tai port 5000`.
+
+### Bước 2 — Terminal 2: Ghi nhận tồn kho trước và gửi `POST /api/orders`
+
+```powershell
+$prod = (Invoke-RestMethod "http://localhost:5000/api/products").data | Where-Object { $_.stock.M -ge 5 } | Select-Object -First 1
+Write-Host "TRUOC KHI CRASH -> ID: $($prod._id) | Ten: $($prod.name) | Kho M: $($prod.stock.M)"
+
+$orderBody = @{
+  customerName = "Khach Bi Crash"
+  customerEmail = "test-tay-23@tmf.local"
+  customerPhone = "0900000023"
+  shippingAddress = @{ city = "Da Nang"; ward = "Hai Chau"; address = "5 Bach Dang" }
+  paymentMethod = "COD"
+  items = @(@{ productId = $prod._id; name = $prod.name; size = "M"; qty = 1 })
+} | ConvertTo-Json -Depth 4
+
+# Lenh nay se treo cho 8 giay -> ngay sau khi Enter, chuyen sang Buoc 3 de tat server!
+Invoke-RestMethod -Uri "http://localhost:5000/api/orders" -Method Post -ContentType "application/json; charset=utf-8" -Body $orderBody
+```
+
+### Bước 3 — Cúp điện server giữa chừng (sau khi Enter ở Bước 2 khoảng 1–2 giây)
+
+Chọn **1 trong 2 cách**:
+- **Cách A (Terminal 1):** Chuyển nhanh sang cửa sổ **Terminal 1** và nhấn `Ctrl + C`.
+- **Cách B (Terminal 3 — mô phỏng `SIGKILL` thật không kịp chạy cleanup):**
+
+```powershell
+$serverPid = (Get-NetTCPConnection -LocalPort 5000 -State Listen).OwningProcess
+Stop-Process -Id $serverPid -Force
+Write-Host "Da giet dot ngot server PID=$serverPid"
+```
+
+> **Điều cậu sẽ tận mắt thấy ở Terminal 2:** Request đang quay lập tức văng lỗi đỏ (`The underlying connection was closed` / `Unable to read data from the transport connection`).
+
+### Bước 4 — Terminal 1: Khởi động lại server (không có Redis Queue)
+
+```powershell
+$env:ORDER_PROCESS_DELAY_MS="250"
+node packages/server/src/index.js
+```
+
+> Đợi 3–5 giây và quan sát **Terminal 1**: hoàn toàn **im lặng**, không có bất kỳ tiến trình hay log nào tự nhặt đơn cũ lên gửi email nốt.
+
+### Bước 5 — Terminal 2: Kiểm tra lại Kho & Đơn hàng sau khi restart
+
+```powershell
+$afterProd = (Invoke-RestMethod "http://localhost:5000/api/products/$($prod._id)").data
+Write-Host "SAU KHI RESTART -> Kho M: $($afterProd.stock.M)"
+
+$orders = (Invoke-RestMethod "http://localhost:5000/api/orders?email=test-tay-23@tmf.local").data
+$orders | Select-Object orderNumber, status, emailSent, totalAmount | Format-Table -AutoSize
+```
+
+> **Điều cậu sẽ tận mắt thấy:** Tồn kho `Kho M` **đã bị trừ đi 1**, đơn hàng vẫn nằm im ở **`status = processing`**, **`emailSent = False`** vĩnh viễn.
+
+### Bước 6 — Dọn dẹp sau khi test xong
+
+1. Ở **Terminal 1**, nhấn `Ctrl + C` để tắt server.
+2. Ở **Terminal 2**, xóa đơn test và reset tồn kho:
+
+```powershell
+node -e "import('mongoose').then(async ({default: m}) => { await m.connect('mongodb://localhost:27017/tmf'); const d = await m.connection.db.collection('orders').deleteMany({ customerEmail: 'test-tay-23@tmf.local' }); console.log('Da xoa:', d.deletedCount); await m.disconnect(); })"
+npm run seed
+```
