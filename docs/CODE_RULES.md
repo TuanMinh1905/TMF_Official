@@ -110,6 +110,7 @@
 4. **Update CODE_RULES.md**: Bo sung rule moi neu can
 
 ## 13. Quy uoc tai lieu
+- Ghi chú trong `docs/notes/` dùng tên `N_TenChuDe.md`, đánh số từ 0. Đặt `My Keywords` trước `Detail`. Chỉ người học điền và sửa ghi chú cá nhân. Giữ phần giải thích trong từng thẻ `<details>` đóng mặc định.
 - File tai lieu trong `docs/Issues_Target/Target/` va `docs/Issues_Target/Isuess/` dat ten theo dang `N_TEN_FILE.md` voi so thu tu tang dan (VD: `0_KEYWORDS_LEARNING.md`, `3_VAN_DE_THUC_TE_THEO_KEYWORD.md`)
 - Bao cao tai hien loi thuc te va giai phap dat trong `docs/Issue_Solution/<N>_<CHU_DE>/` gom `README.md` va tung file `ISSUE_<N>_<STT>_<TEN_LOI>.md` (kem raw terminal output thuc te va cac step test)
 - Script tai hien loi va test doi chung giai phap dat trong `packages/server/scripts/`
