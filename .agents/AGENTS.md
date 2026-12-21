@@ -28,6 +28,12 @@ Monorepo voi npm workspaces: `packages/client` (React) va `packages/server` (Exp
 - Quy tac dat ten, code style, convention
 - Muc dich: task sau tuan thu, khong lam loan he thong
 
+## Quy tac ghi Note 2 ban (Keyword + Detail)
+- Moi tai lieu ghi chu / hoc tap / bao cao loi trong `docs/notes/`, `docs/Issues_Target/`, `docs/Issue_Solution/` tach thanh **2 file rieng**:
+  - `<dir>/<TenFile>.md`: **Ban Keyword** ngan gon (bang `Keyword | Cach to hieu` + muc ghi chu nhanh + link `./detail/<TenFile>.md`). Chi nguoi hoc tu dien va sua noi dung ca nhan; AI KHONG ghi de hoac xoa phan Keyword da viet.
+  - `<dir>/detail/<TenFile>.md`: **Ban Detail** day du do AI ghi (giu nguyen 100% chi tiet, code, so do, output + link quay lai `../<TenFile>.md` o dau file). Khi viet tai lieu moi, AI tao ca ban Detail va khung ban Keyword trong (chua dien cot `Cach to hieu`).
+- Cac file he thong/dieu huong (`docs/SUMMARY.md`, `docs/CODE_RULES.md`, `docs/RUN_PROJECT.md`, `README.md`) giu nguyen 1 file.
+
 ## Quy tac code
 
 ### Frontend

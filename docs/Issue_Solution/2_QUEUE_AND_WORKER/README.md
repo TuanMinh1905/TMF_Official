@@ -8,11 +8,11 @@ Thư mục này lưu lại **toàn bộ quá trình tái hiện lỗi thực t�
 
 ## Danh sách các lỗi thuộc Vấn đề 2
 
-| Mã lỗi | Mô tả ngắn | Trạng thái | File chi tiết & Raw Output | Lệnh chạy lại trên Terminal |
+| Mã lỗi | Mô tả ngắn | Trạng thái | File Keyword & Detail | Lệnh chạy lại trên Terminal |
 |---|---|---|---|---|
-| **2.1** | Nghẽn Checkout khi đông khách (1 khách OK ~1.1s, 10 khách cùng lúc bị nghẽn tuyến tính `1.04s -> 10.24s`) | 🔴 Đã tái hiện lỗi | [ISSUE_2_1_NGHEN_CHECKOUT_KHI_DONG_KHACH.md](./ISSUE_2_1_NGHEN_CHECKOUT_KHI_DONG_KHACH.md) | `node packages/server/scripts/repro-issue2-no-queue.js --case=1` |
-| **2.2** | Lỗi dịch vụ phụ (SMTP Email) kéo sập luôn luồng Đặt hàng (`HTTP 500`, kho đã trừ `18 -> 17`, đơn kẹt `processing`) | 🔴 Đã tái hiện lỗi | [ISSUE_2_2_LOI_EMAIL_LAM_SAP_DAT_HANG.md](./ISSUE_2_2_LOI_EMAIL_LAM_SAP_DAT_HANG.md) | `node packages/server/scripts/repro-issue2-no-queue.js --case=2` |
-| **2.3** | Server crash giữa chừng khi đang xử lý đơn (`ECONNRESET`, kho đã trừ `18 -> 17`, đơn kẹt `processing` vĩnh viễn) | 🔴 Đã tái hiện lỗi | [ISSUE_2_3_MAT_DON_KHI_SERVER_CRASH.md](./ISSUE_2_3_MAT_DON_KHI_SERVER_CRASH.md) | `node packages/server/scripts/repro-issue2-no-queue.js --case=3` |
+| **2.1** | Nghẽn Checkout khi đông khách (1 khách OK ~1.1s, 10 khách cùng lúc bị nghẽn tuyến tính `1.04s -> 10.24s`) | 🔴 Đã tái hiện lỗi | [Keyword](./ISSUE_2_1_NGHEN_CHECKOUT_KHI_DONG_KHACH.md) · [Detail](./detail/ISSUE_2_1_NGHEN_CHECKOUT_KHI_DONG_KHACH.md) | `node packages/server/scripts/repro-issue2-no-queue.js --case=1` |
+| **2.2** | Lỗi dịch vụ phụ (SMTP Email) kéo sập luôn luồng Đặt hàng (`HTTP 500`, kho đã trừ `18 -> 17`, đơn kẹt `processing`) | 🔴 Đã tái hiện lỗi | [Keyword](./ISSUE_2_2_LOI_EMAIL_LAM_SAP_DAT_HANG.md) · [Detail](./detail/ISSUE_2_2_LOI_EMAIL_LAM_SAP_DAT_HANG.md) | `node packages/server/scripts/repro-issue2-no-queue.js --case=2` |
+| **2.3** | Server crash giữa chừng khi đang xử lý đơn (`ECONNRESET`, kho đã trừ `18 -> 17`, đơn kẹt `processing` vĩnh viễn) | 🔴 Đã tái hiện lỗi | [Keyword](./ISSUE_2_3_MAT_DON_KHI_SERVER_CRASH.md) · [Detail](./detail/ISSUE_2_3_MAT_DON_KHI_SERVER_CRASH.md) | `node packages/server/scripts/repro-issue2-no-queue.js --case=3` |
 
 ---
 
@@ -39,7 +39,7 @@ node packages/server/scripts/repro-issue2-no-queue.js
 
 > Mọi đơn hàng thử nghiệm (email prefix `repro-v1-*`) đều được script tự động xóa và khôi phục chính xác tồn kho Size `M` sau khi chạy xong.
 
-> **Tự thực hành chạy tay (không dùng script):** Mỗi file `ISSUE_2_*.md` ở trên đều có **Mục 5 (`Tự thực hành chạy tay từng bước`)** được tách biệt rõ ràng ở cuối file, gồm từng lệnh PowerShell cụ thể để cậu tự bật server thật, tự gọi API, tự gây lỗi và tự kiểm chứng MongoDB bằng mắt.
+> **Tự thực hành chạy tay (không dùng script):** Mỗi file `detail/ISSUE_2_*.md` ở trên đều có **Mục 5 (`Tự thực hành chạy tay từng bước`)** được tách biệt rõ ràng ở cuối file, gồm từng lệnh PowerShell cụ thể để cậu tự bật server thật, tự gọi API, tự gây lỗi và tự kiểm chứng MongoDB bằng mắt.
 
 ---
 

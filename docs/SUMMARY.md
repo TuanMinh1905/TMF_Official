@@ -25,12 +25,13 @@ TMF_Official/
 │   ├── SUMMARY.md            # File nay
 │   ├── CODE_RULES.md         # Quy tac code
 │   ├── RUN_PROJECT.md        # Huong dan chay du an
-│   ├── notes/                # Ghi chu ca nhan: 0_Mocking.md, 1_SoSanhInfra.md
-│   ├── Issues_Target/        # Tai lieu muc tieu hoc 6 keyword va so tay van de thuc te
-│   │   ├── Target/           # 0_KEYWORDS_LEARNING.md, 2_QUEUE_AND_WORKER.md, ...
-│   │   └── Isuess/           # 1_TMF_12_van_de_khi_web_thoi_trang_dong_khach.pdf, 3_VAN_DE_THUC_TE_THEO_KEYWORD.md
-│   ├── Issue_Solution/       # Bao cao tai hien loi thuc te (raw terminal output) & giai phap tung van de
-│   │   └── 2_QUEUE_AND_WORKER/ # README.md + ISSUE_2_1..2_3 (Queue & Worker)
+│   ├── notes/                # Ghi chu ca nhan: <Ten>.md (Keyword) + detail/<Ten>.md (AI Detail)
+│   │   └── detail/           # 0_Mocking.md, 1_SoSanhInfra.md
+│   ├── Issues_Target/        # Tai lieu muc tieu hoc 6 keyword va so tay van de thuc te (Keyword + detail/)
+│   │   ├── Target/           # 0_KEYWORDS_LEARNING.md, 2_QUEUE_AND_WORKER.md, ... (+ detail/)
+│   │   └── Isuess/           # 1_TMF_12_van_de_khi_web_thoi_trang_dong_khach.pdf, 3_VAN_DE_THUC_TE_THEO_KEYWORD.md (+ detail/)
+│   ├── Issue_Solution/       # Bao cao tai hien loi thuc te (raw terminal output) & giai phap tung van de (Keyword + detail/)
+│   │   └── 2_QUEUE_AND_WORKER/ # README.md + ISSUE_2_1..2_3 (Keyword) + detail/ (Detail & Raw Output)
 │   └── design/               # File design goc (V3 + V4)
 ├── packages/
 │   ├── client/               # Frontend React
@@ -252,11 +253,15 @@ npm run dev:client
 ```
 
 ## Tai lieu hoc tap
-- `docs/Issues_Target/Target/0_KEYWORDS_LEARNING.md`: Muc tieu hoc 6 keyword backend (Infrastructure, Cron Job, Worker, Queue, Outbox Pattern, Sandbox).
-- `docs/Issues_Target/Target/2_QUEUE_AND_WORKER.md`: Giai thich chi tiet luong Queue & Worker theo vi du shop thoi trang TMF.
-- `docs/Issues_Target/Target/3_CRON_JOB_AND_OUTBOX.md`: Giai thich chi tiet luong Cron Job & Outbox (Outbox Processor, Abandoned Cart, Daily Report) theo vi du shop thoi trang TMF.
-- `docs/Issues_Target/Target/4_SANDBOX_AND_INFRA.md`: Giai thich chi tiet Giai doan 4 Sandbox & Infra (Request Logger, Rate Limiter, Sandbox Mode, Graceful Shutdown, Docker Compose Profiles) theo vi du shop thoi trang TMF.
-- `docs/Issues_Target/Target/5_ADMIN_DASHBOARD.md`: Giai thich chi tiet luong Admin Dashboard (Giai doan 5: 4 tabs, adminStore, Stats API, OrderTable, ProductTable, SystemPanel) theo vi du shop thoi trang TMF.
+> **Co che 2 ban:** Moi tai lieu duoi day gom 2 file rieng — `<dir>/<TenFile>.md` la **ban Keyword** ngan gon (nguoi hoc tu ghi) va `<dir>/detail/<TenFile>.md` la **ban Detail** day du (AI ghi, khong cat bo).
+
+- `docs/notes/0_Mocking.md` (+ `detail/0_Mocking.md`): 7 phan dang gia lap (Mocking) trong TMF.
+- `docs/notes/1_SoSanhInfra.md` (+ `detail/1_SoSanhInfra.md`): So sanh ha tang, kien truc va moi truong trien khai (Local vs doanh nghiep).
+- `docs/Issues_Target/Target/0_KEYWORDS_LEARNING.md` (+ `detail/0_KEYWORDS_LEARNING.md`): Muc tieu hoc 6 keyword backend (Infrastructure, Cron Job, Worker, Queue, Outbox Pattern, Sandbox).
+- `docs/Issues_Target/Target/2_QUEUE_AND_WORKER.md` (+ `detail/2_QUEUE_AND_WORKER.md`): Giai thich chi tiet luong Queue & Worker theo vi du shop thoi trang TMF.
+- `docs/Issues_Target/Target/3_CRON_JOB_AND_OUTBOX.md` (+ `detail/3_CRON_JOB_AND_OUTBOX.md`): Giai thich chi tiet luong Cron Job & Outbox (Outbox Processor, Abandoned Cart, Daily Report) theo vi du shop thoi trang TMF.
+- `docs/Issues_Target/Target/4_SANDBOX_AND_INFRA.md` (+ `detail/4_SANDBOX_AND_INFRA.md`): Giai thich chi tiet Giai doan 4 Sandbox & Infra (Request Logger, Rate Limiter, Sandbox Mode, Graceful Shutdown, Docker Compose Profiles) theo vi du shop thoi trang TMF.
+- `docs/Issues_Target/Target/5_ADMIN_DASHBOARD.md` (+ `detail/5_ADMIN_DASHBOARD.md`): Giai thich chi tiet luong Admin Dashboard (Giai doan 5: 4 tabs, adminStore, Stats API, OrderTable, ProductTable, SystemPanel) theo vi du shop thoi trang TMF.
 - `docs/Issues_Target/Isuess/1_TMF_12_van_de_khi_web_thoi_trang_dong_khach.pdf`: So tay 12 bai debug thuc hanh tren TMF.
-- `docs/Issues_Target/Isuess/3_VAN_DE_THUC_TE_THEO_KEYWORD.md`: So tay 36 van de thuc te khi web dong nguoi dung sap xep theo 5 chang uu tien (P0 -> P3) va chuoi nhan qua #01 -> #36 (so do Mermaid, bang tong hop, goi y huong sua va cach tu luyen).
-- `docs/Issue_Solution/2_QUEUE_AND_WORKER/README.md`: Bao cao tung step tai hien loi thuc te tren terminal + huong fix & retest cho Van de 2 (Queue & Worker).
+- `docs/Issues_Target/Isuess/3_VAN_DE_THUC_TE_THEO_KEYWORD.md` (+ `detail/3_VAN_DE_THUC_TE_THEO_KEYWORD.md`): So tay 36 van de thuc te khi web dong nguoi dung sap xep theo 5 chang uu tien (P0 -> P3) va chuoi nhan qua #01 -> #36 (so do Mermaid, bang tong hop, goi y huong sua va cach tu luyen).
+- `docs/Issue_Solution/2_QUEUE_AND_WORKER/README.md`: Tong hop & link toi ca 2 ban (Keyword / Detail) cua 3 loi tai hien tren terminal cho Van de 2 (Queue & Worker).
