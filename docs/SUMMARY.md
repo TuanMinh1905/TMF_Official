@@ -25,6 +25,7 @@ TMF_Official/
 │   ├── SUMMARY.md            # File nay
 │   ├── CODE_RULES.md         # Quy tac code
 │   ├── RUN_PROJECT.md        # Huong dan chay du an
+│   ├── notes/                # Ghi chu ca nhan: 0_Mocking.md, 1_SoSanhInfra.md
 │   ├── Issues_Target/        # Tai lieu muc tieu hoc 6 keyword va so tay van de thuc te
 │   │   ├── Target/           # 0_KEYWORDS_LEARNING.md, 2_QUEUE_AND_WORKER.md, ...
 │   │   └── Isuess/           # 1_TMF_12_van_de_khi_web_thoi_trang_dong_khach.pdf, 3_VAN_DE_THUC_TE_THEO_KEYWORD.md
