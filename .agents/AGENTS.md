@@ -28,11 +28,46 @@ Monorepo voi npm workspaces: `packages/client` (React) va `packages/server` (Exp
 - Quy tac dat ten, code style, convention
 - Muc dich: task sau tuan thu, khong lam loan he thong
 
-## Quy tac ghi Note 2 ban (Keyword + Detail)
-- Moi tai lieu ghi chu / hoc tap / bao cao loi trong `docs/notes/`, `docs/Issues_Target/`, `docs/Issue_Solution/` tach thanh **2 file rieng**:
-  - `<dir>/<TenFile>.md`: **Ban Keyword** ngan gon (bang `Keyword | Cach to hieu` + muc ghi chu nhanh + link `./detail/<TenFile>.md`). Chi nguoi hoc tu dien va sua noi dung ca nhan; AI KHONG ghi de hoac xoa phan Keyword da viet.
-  - `<dir>/detail/<TenFile>.md`: **Ban Detail** day du do AI ghi (giu nguyen 100% chi tiet, code, so do, output + link quay lai `../<TenFile>.md` o dau file). Khi viet tai lieu moi, AI tao ca ban Detail va khung ban Keyword trong (chua dien cot `Cach to hieu`).
-- Cac file he thong/dieu huong (`docs/SUMMARY.md`, `docs/CODE_RULES.md`, `docs/RUN_PROJECT.md`, `README.md`) giu nguyen 1 file.
+## Quy tac bat buoc: Ghi Note 2 ban (Keyword + Detail)
+
+**Trigger:** Bat cu khi nao user yeu cau tao / ghi / bo sung Note, tai lieu hoc tap, hoac bao cao loi (mac dinh dat tai `docs/notes/N_TenChuDe.md` danh so tang dan tu file hien co neu user khong chi dinh thu muc; hoac trong `docs/Issues_Target/`, `docs/Issue_Solution/`), AI **BAT BUOC** tao dong thoi **2 file rieng** duoi day — KHONG BAO GIO chi tao 1 file dai duy nhat.
+
+### File 1 — Ban Keyword (`<dir>/<TenFile>.md`)
+- AI dien san 5–10 tu khoa cot loi o cot `Keyword`.
+- **LUON DE TRONG** cot `Cach to hieu` va muc `Ghi chu nhanh cua to` de nguoi hoc tu viet bang ngon ngu cua minh.
+- **CAM TUYET DOI:** Khong bao gio ghi de, sua, hoac xoa noi dung nguoi hoc da tu viet trong file Keyword. Khi cap nhat Detail co them khai niem moi, chi them dong trong moi o cuoi bang hoac hoi user truoc.
+- Template chuan:
+
+```markdown
+# <Tieu de> — My Keywords
+
+> **Bản chi tiết (AI Note):** [Xem bản Detail đầy đủ](./detail/<TenFile>.md)
+
+<!-- Phần ghi chú cá nhân. Chỉ người học tự điền và chỉnh sửa. AI không tự ý ghi đè file này. -->
+
+| Keyword | Cách tớ hiểu |
+| --- | --- |
+| <Keyword 1> |  |
+| <Keyword 2> |  |
+
+## Ghi chú nhanh của tớ
+
+- 
+```
+
+### File 2 — Ban Detail (`<dir>/detail/<TenFile>.md`)
+- Ngay duoi dong tieu de `# <Tieu de>` bat buoc co link quay lai ban Keyword:
+
+```markdown
+> **Bản tóm tắt nhanh (Keyword cá nhân):** [Quay lại bản Keyword](../<TenFile>.md)
+```
+
+- Ghi day du 100% chi tiet (giai thich, code, so do, lenh chay, raw output), khong cat bo noi dung, khong boc the `<details>`.
+- Luu y tang them 1 bac `../` cho moi link tuong doi tro ra file/code nam ngoai thu muc `detail/`.
+
+### Ngoai le & Dong bo
+- Cac file he thong / dieu huong giu nguyen 1 file: `docs/SUMMARY.md`, `docs/CODE_RULES.md`, `docs/RUN_PROJECT.md`, `README.md`.
+- Sau khi tao Note moi, cap nhat danh sach tai lieu trong `docs/SUMMARY.md`.
 
 ## Quy tac code
 
