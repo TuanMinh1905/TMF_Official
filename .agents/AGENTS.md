@@ -33,9 +33,9 @@ Monorepo voi npm workspaces: `packages/client` (React) va `packages/server` (Exp
 **Trigger:** Bat cu khi nao user yeu cau tao / ghi / bo sung Note, tai lieu hoc tap, hoac bao cao loi (mac dinh dat tai `docs/notes/N_TenChuDe.md` danh so tang dan tu file hien co neu user khong chi dinh thu muc; hoac trong `docs/Issues_Target/`, `docs/Issue_Solution/`), AI **BAT BUOC** tao dong thoi **2 file rieng** duoi day — KHONG BAO GIO chi tao 1 file dai duy nhat.
 
 ### File 1 — Ban Keyword (`<dir>/<TenFile>.md`)
-- AI dien san 5–10 tu khoa cot loi o cot `Keyword`.
-- **LUON DE TRONG** cot `Cach to hieu` va muc `Ghi chu nhanh cua to` de nguoi hoc tu viet bang ngon ngu cua minh.
-- **CAM TUYET DOI:** Khong bao gio ghi de, sua, hoac xoa noi dung nguoi hoc da tu viet trong file Keyword. Khi cap nhat Detail co them khai niem moi, chi them dong trong moi o cuoi bang hoac hoi user truoc.
+- AI dien san 5–10 tu khoa cot loi o cot `Keyword` **VA tu ghi san ban tom tat sieu ngan (1 cau co dong, de quet mat trong 2–3 giay, khong lan man)** o cot `Tom tat / Cach to hieu` de nguoi hoc doc nhanh ngay, sau do muon chinh lai theo ngon ngu rieng luc nao thi chinh.
+- Muc `## Ghi chu nhanh cua to` giu trong (`- `) de nguoi hoc tu ghi them neu muon.
+- **CAM TUYET DOI:** Khi file Keyword da ton tai va nguoi hoc da tu chinh sua, AI khong bao gio tu y ghi de, sua, hoac xoa phan nguoi hoc da sua. Khi cap nhat Detail co them khai niem moi, chi them dong moi o cuoi bang hoac hoi user truoc.
 - Template chuan:
 
 ```markdown
@@ -43,12 +43,12 @@ Monorepo voi npm workspaces: `packages/client` (React) va `packages/server` (Exp
 
 > **Bản chi tiết (AI Note):** [Xem bản Detail đầy đủ](./detail/<TenFile>.md)
 
-<!-- Phần ghi chú cá nhân. Chỉ người học tự điền và chỉnh sửa. AI không tự ý ghi đè file này. -->
+<!-- AI điền sẵn tóm tắt ngắn để đọc nhanh; cậu tự do chỉnh sửa lại theo cách hiểu riêng. AI không tự ý ghi đè phần cậu đã sửa. -->
 
-| Keyword | Cách tớ hiểu |
+| Keyword | Tóm tắt / Cách tớ hiểu |
 | --- | --- |
-| <Keyword 1> |  |
-| <Keyword 2> |  |
+| <Keyword 1> | <1 câu tóm tắt siêu ngắn, đúng trọng tâm> |
+| <Keyword 2> | <1 câu tóm tắt siêu ngắn, đúng trọng tâm> |
 
 ## Ghi chú nhanh của tớ
 

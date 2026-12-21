@@ -253,7 +253,7 @@ npm run dev:client
 ```
 
 ## Tai lieu hoc tap
-> **Co che 2 ban:** Moi tai lieu duoi day gom 2 file rieng — `<dir>/<TenFile>.md` la **ban Keyword** ngan gon (nguoi hoc tu ghi) va `<dir>/detail/<TenFile>.md` la **ban Detail** day du (AI ghi, khong cat bo).
+> **Co che 2 ban:** Moi tai lieu duoi day gom 2 file rieng — `<dir>/<TenFile>.md` la **ban Keyword** ngan gon (AI tom tat san 1 cau/keyword, nguoi hoc tu chinh lai theo y minh) va `<dir>/detail/<TenFile>.md` la **ban Detail** day du (AI ghi, khong cat bo).
 
 - `docs/notes/0_Mocking.md` (+ `detail/0_Mocking.md`): 7 phan dang gia lap (Mocking) trong TMF.
 - `docs/notes/1_SoSanhInfra.md` (+ `detail/1_SoSanhInfra.md`): So sanh ha tang, kien truc va moi truong trien khai (Local vs doanh nghiep).

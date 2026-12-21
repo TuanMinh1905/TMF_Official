@@ -111,8 +111,8 @@
 
 ## 13. Quy uoc tai lieu
 - Moi tai lieu ghi chu / hoc tap / bao cao loi trong `docs/notes/`, `docs/Issues_Target/`, `docs/Issue_Solution/` tach thanh **2 file rieng**:
-  - `<dir>/<TenFile>.md`: **Ban Keyword** ngan gon (bang `Keyword | Cach to hieu` + muc ghi chu nhanh + link `./detail/<TenFile>.md`). Chi nguoi hoc tu dien/sua phan noi dung ca nhan; AI KHONG ghi de hoac xoa phan Keyword da viet.
-  - `<dir>/detail/<TenFile>.md`: **Ban Detail** day du do AI ghi (giu nguyen toan bo chi tiet, code, so do, output + link quay lai `../<TenFile>.md` o dau file). Khi viet tai lieu moi, AI tao ca ban Detail va khung ban Keyword trong (chua dien cot `Cach to hieu`).
+  - `<dir>/<TenFile>.md`: **Ban Keyword** ngan gon (bang `Keyword | Tom tat / Cach to hieu` + muc ghi chu nhanh + link `./detail/<TenFile>.md`). Khi tao Note moi, AI tu dien san 1 cau tom tat sieu ngan cho moi keyword de nguoi hoc doc nhanh va tu chinh sua lai sau; AI KHONG tu y ghi de hay xoa phan nguoi hoc da sua.
+  - `<dir>/detail/<TenFile>.md`: **Ban Detail** day du do AI ghi (giu nguyen toan bo chi tiet, code, so do, output + link quay lai `../<TenFile>.md` o dau file). Khi viet tai lieu moi, AI tao ca ban Detail va ban Keyword co san tom tat ngan.
 - Cac file he thong/dieu huong (`docs/SUMMARY.md`, `docs/CODE_RULES.md`, `docs/RUN_PROJECT.md`, `README.md`) giu nguyen 1 file.
 - Ghi chu trong `docs/notes/` dung ten `N_TenChuDe.md`, danh so tu 0. Moi Note moi mac dinh tao trong `docs/notes/N_TenChuDe.md` (+ `detail/N_TenChuDe.md`) theo dung khung mau bat buoc trong `.agents/AGENTS.md`.
 - File tai lieu trong `docs/Issues_Target/Target/` va `docs/Issues_Target/Isuess/` dat ten theo dang `N_TEN_FILE.md` voi so thu tu tang dan (VD: `0_KEYWORDS_LEARNING.md`, `3_VAN_DE_THUC_TE_THEO_KEYWORD.md`)
