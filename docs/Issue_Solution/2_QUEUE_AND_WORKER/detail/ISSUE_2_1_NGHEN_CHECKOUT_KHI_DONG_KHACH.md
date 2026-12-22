@@ -203,6 +203,7 @@ node packages/server/src/index.js
 $prod = (Invoke-RestMethod "http://localhost:5000/api/products").data | Where-Object { $_.stock.M -ge 5 } | Select-Object -First 1
 $prod | Select-Object _id, name, price, @{Name="stock_M"; Expression={$_.stock.M}}
 ```
+> Gửi yêu cầu đến Backend → Lấy danh sách sản phẩm → Lọc sản phẩm → Tồn kho Size M ≥ 5 → Chọn sản phẩm đầu tiên thỏa điều kiện → Biến lưu thông tin sản phẩm vừa chọn → Hiển thị thông tin cần thiết để test.
 
 > Ghi nhớ con số `stock_M` hiện tại (ví dụ: `18`).
 
@@ -276,4 +277,132 @@ $totalMs = 0
 node -e "import('mongoose').then(async ({default: m}) => { await m.connect('mongodb://localhost:27017/tmf'); const d = await m.connection.db.collection('orders').deleteMany({ customerEmail: 'test-tay-21@tmf.local' }); console.log('Da xoa:', d.deletedCount); await m.disconnect(); })"
 npm run seed
 ```
+
+---
+
+## 6. Tự thực hành chạy tay ở phía ngoài (Website + DevTools + MongoDB)
+
+> Phần này giúp cậu **nhìn lỗi trực tiếp bằng mắt ngoài Terminal**: thao tác mua hàng thật trên Website (`http://localhost:3000`), theo dõi request treo trên **Chrome DevTools (Network)**, soi trạng thái chuyển đổi trực tiếp trong **MongoDB** (Compass hoặc Mongo Express), và đối chiếu trên **Admin Dashboard**.
+>
+> Ở bài test này ta đặt `ORDER_PROCESS_DELAY_MS="8000"` (**8 giây**) để cậu có dư thời gian chuyển cửa sổ sang MongoDB soi dữ liệu **ngay trong lúc nút đặt hàng đang bị treo**.
+
+### Chuẩn bị (3 nơi quan sát)
+
+1. **MongoDB (+ giao diện xem DB):**
+   - Nếu xem trên trình duyệt: chạy `npm run docker:dev` rồi mở **Mongo Express** tại `http://localhost:8081` (database `tmf`, không cần đăng nhập).
+   - Hoặc mở **MongoDB Compass** và kết nối tới `mongodb://localhost:27017/tmf` (database `tmf`).
+2. **Terminal 1 — Bật Backend Baseline V1 (giữ request 8 giây để mô phỏng gửi email chậm):**
+
+```powershell
+$env:ENABLE_ASYNC_INFRA="false"
+$env:ORDER_PROCESS_DELAY_MS="8000"
+$env:SIMULATE_EMAIL_ERROR="false"
+node packages/server/src/index.js
+```
+
+> Đợi tới khi thấy dòng `TMF Server chay tai port 5000` và `[Mode] Baseline V1 (xu ly dong bo trong API, chi can MongoDB)`.
+
+3. **Terminal 2 — Bật Frontend Website:**
+
+```powershell
+npm run dev:client
+```
+
+> Mở trình duyệt vào `http://localhost:3000` (Vite tự proxy `/api` sang `http://localhost:5000`).
+
+---
+
+### Bước 1 — Mở sẵn công cụ quan sát phía ngoài
+
+- **Trên trình duyệt Website (`http://localhost:3000`):** nhấn `F12` → chọn tab **Network** → chọn bộ lọc **Fetch/XHR** → tích ô **Preserve log** (để giữ nguyên log kể cả khi bấm `F5` tải lại trang).
+- **Trên MongoDB Compass / Mongo Express (`http://localhost:8081`):** mở sẵn database `tmf` và để sẵn 4 collection: `products`, `orders`, `carts`, `outboxes`.
+- *(Tùy chọn)* Mở thêm 1 tab trình duyệt vào **`http://localhost:3000/admin`**.
+
+### Bước 2 — Kiểm tra tồn kho ban đầu & thêm vào giỏ trên Website
+
+1. Vào `http://localhost:3000/catalog`, bấm chọn 1 sản phẩm (ví dụ: **Áo thun Boxy Cotton**).
+2. Chọn **Size `M`** → kiểm tra dòng tồn kho hiển thị (ví dụ: `Size M: Còn 18 sản phẩm`). Đối chiếu với collection `products` → `stock.M = 18` trong MongoDB.
+3. Bấm **`Thêm vào giỏ hàng →`**.
+   - Nếu bấm **Refresh** collection `carts` trong MongoDB lúc này, cậu sẽ thấy giỏ hàng vừa được lưu thật vào DB.
+
+### Bước 3 — Vào trang Checkout & bấm Đặt hàng
+
+1. Mở Giỏ hàng (`/cart` hoặc Cart Drawer) rồi chuyển sang `http://localhost:3000/checkout`.
+2. Điền thông tin test:
+   - **Họ và tên:** `Khach Test UI`
+   - **Email:** `test-ui-21@tmf.local`
+   - **Số điện thoại:** `0900000021`
+   - **Tỉnh / Thành phố:** `TP.HCM`
+   - **Phường / Xã:** `Ben Nghe`
+   - **Số nhà, tên đường:** `1 Le Loi`
+   - **Thanh toán:** chọn `Thanh toán khi nhận hàng (COD)`
+3. Bấm nút **Clear (⊘)** trong DevTools Network cho sạch log, sau đó bấm **`Xác nhận đặt hàng ↗`**.
+
+### Bước 4 — Tận mắt thấy lỗi NGAY TRONG 8 GIÂY BỊ TREO
+
+> Làm nhanh ngay sau khi bấm **`Xác nhận đặt hàng ↗`** (trong khoảng giây thứ 1 → giây thứ 7):
+
+1. **Trên Website:**
+   - Nút đổi thành **`Đang xử lý đơn hàng...`** (bị khóa/mờ).
+   - Màn hình đứng im, không chuyển sang trang xác nhận thành công.
+2. **Trên DevTools → Network:**
+   - Dòng `orders` (`POST /api/orders`) bị treo ở Status **`(pending)`**.
+   - Bấm vào dòng `orders` → tab **Timing**: thanh **Waiting for server response (TTFB)** kéo dài liên tục suốt ~8 giây.
+3. **Chuyển nhanh sang MongoDB Compass / Mongo Express rồi bấm Refresh:**
+   - **`products`:** `stock.M` **đã bị trừ xuống `17`** ngay từ những mili-giây đầu tiên.
+   - **`orders`:** **đã xuất hiện đơn mới** của `test-ui-21@tmf.local` với:
+     - `status: "processing"`
+     - `emailSent: false`
+     - `emailSentAt: null`
+   - **`carts`:** giỏ hàng **vẫn chưa bị xóa**, vì API còn đang mắc kẹt ở dòng `await sendOrderConfirmationEmail(order)` chưa chạy tới bước xóa giỏ.
+   - **`outboxes`:** **`0` bản ghi** (chưa hề dùng Outbox/Queue).
+
+> **Điểm mấu chốt cậu tự thấy bằng mắt:** DB đã trừ kho và tạo đơn xong từ giây `~0.05s`, nhưng khách vẫn bị treo đúng 8 giây chỉ vì API tự ôm việc gửi email trước khi trả kết quả!
+
+### Bước 5 — Quan sát sau khi hết 8 giây (khi API trả `HTTP 201`)
+
+1. **Website:** Tự chuyển sang trang `/success`, hiện:
+   - `Đặt hàng thành công`
+   - `Mã đơn: #TMF-...` · `Trạng thái: Hoàn thành`
+   - `Đã gửi email xác nhận tới test-ui-21@tmf.local`
+2. **DevTools → Network:** Dòng `POST /api/orders` đổi từ `(pending)` sang Status **`201`**, cột **Time ≈ `8.05 s`**.
+3. **MongoDB (bấm Refresh):**
+   - **`orders`:** Document đơn vừa tạo đổi sang `status: "completed"`, `emailSent: true`, và `emailSentAt` đã có timestamp.
+   - **`carts`:** Document giỏ hàng vừa được xóa sạch.
+4. **Admin Dashboard (`http://localhost:3000/admin`):**
+   - Bấm **`↻ Làm mới dữ liệu`**.
+   - Tab **Đơn hàng:** thấy đơn `test-ui-21@tmf.local` trạng thái **`Hoàn thành`**; bấm **`Xem ▼`** thấy `Email xác nhận: Đã gửi`.
+   - Tab **Hệ thống:** mục **Outbox Event Monitor** hiện **`Tổng: 0`** (`Chưa có bản ghi Outbox nào`), xác nhận đơn đang chạy đồng bộ trực tiếp trong API chứ chưa qua Queue.
+
+### Bước 6 — Thử thêm 2 kịch bản thực tế ngay trên trình duyệt
+
+#### Kịch bản A — Khách sốt ruột bấm `F5` giữa chừng (tái hiện lỗi đặt trùng đơn)
+
+1. Thêm sản phẩm vào giỏ → vào `/checkout` → điền lại email `test-ui-21@tmf.local` → bấm **`Xác nhận đặt hàng ↗`**.
+2. Mới chờ **~2 giây** (khi nút vẫn đang ghi `Đang xử lý đơn hàng...`), nhấn **`F5`** tải lại trang (hoặc đóng tab).
+   - Nhờ đã bật **Preserve log**, trong DevTools → Network cậu sẽ thấy dòng request `orders` bị client cắt ngang (**`(canceled)`**).
+3. Mở **`http://localhost:3000/orders`**, nhập `test-ui-21@tmf.local` rồi bấm **`Tra cứu đơn`** (hoặc bấm Refresh collection `orders` trong MongoDB).
+4. **Hậu quả nhìn thấy ngay:** Đơn hàng **vẫn đã được tạo (`Hoàn thành`)** và **tồn kho đã bị trừ thêm 1**, dù trên màn hình khách không hề thấy thông báo đặt thành công → ngoài đời khách tưởng bị lỗi mạng nên bấm đặt lại, gây **trùng đơn** và trừ kho 2 lần.
+
+#### Kịch bản B — Mở 2 cửa sổ đặt hàng gần như cùng lúc
+
+1. Mở 1 cửa sổ trình duyệt thường + 1 cửa sổ Ẩn danh (`Ctrl + Shift + N`), cả hai cùng vào `http://localhost:3000`.
+2. Trên cả 2 cửa sổ: thêm sản phẩm vào giỏ, điền sẵn form `/checkout`, mở DevTools Network (lọc **Fetch/XHR**).
+3. Bấm **`Xác nhận đặt hàng ↗`** lần lượt thật nhanh ở cả 2 cửa sổ.
+4. **Cậu sẽ thấy:** Cả 2 trình duyệt đều bị đứng ở nút `Đang xử lý đơn hàng...` ~8 giây.
+   - *Lưu ý kỹ thuật cho chính xác:* Trong code dev hiện tại, độ trễ 8s được giả lập bằng `setTimeout` (`sleep()`) vốn chạy bất đồng bộ (non-blocking) trên Node.js Event Loop, nên 2–3 tab bấm trên `POST /api/orders` sẽ cùng treo **song song ~8s** ở mỗi tab (khách vẫn bị giữ màn hình rất lâu). Còn con số **cộng dồn tuyến tính `1s → 10s`** ở Mục 2 là kịch bản mô phỏng **1 kênh SMTP/kho thật bị giới hạn kết nối đồng thời**, khiến request của người sau phải xếp hàng chờ người trước xong rồi mới tới lượt (`8s → 16s → 24s...`).
+
+### Bước 7 — Dọn dẹp sau khi test xong
+
+- **Cách 1 (bằng tay trên UI / MongoDB):**
+  1. Trong MongoDB Compass / Mongo Express → collection `orders`, xóa các document có `customerEmail: "test-ui-21@tmf.local"`.
+  2. Vào `http://localhost:3000/admin` → tab **Sản phẩm** → bấm sửa để khôi phục lại số lượng tồn kho ban đầu (hoặc chạy `npm run seed`).
+- **Cách 2 (1 lệnh PowerShell cho nhanh):**
+
+```powershell
+node -e "import('mongoose').then(async ({default: m}) => { await m.connect('mongodb://localhost:27017/tmf'); const d = await m.connection.db.collection('orders').deleteMany({ customerEmail: 'test-ui-21@tmf.local' }); console.log('Da xoa:', d.deletedCount); await m.disconnect(); })"
+npm run seed
+```
+
+- Nhấn `Ctrl + C` ở 2 cửa sổ Terminal chạy Backend và Frontend khi kết thúc bài test.
 
