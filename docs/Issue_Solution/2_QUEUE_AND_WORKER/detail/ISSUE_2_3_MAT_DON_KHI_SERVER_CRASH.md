@@ -235,53 +235,58 @@ npm run seed
 
 ---
 
-## 6. Tự thực hành chạy tay ở phía ngoài (Website + DevTools + MongoDB)
+## 6. Tự thực hành chạy tay ở phía ngoài trên Cloud (Website + DevTools + MongoDB VPS)
 
-> Phần này giúp cậu **tự tay mô phỏng "cúp điện" server khi đang đặt hàng trên Website** (`http://localhost:3000`), quan sát lỗi đứt kết nối trên trình duyệt & **Chrome DevTools (Network)**, rồi bật lại Backend và soi **MongoDB**, **`/orders`** và **Admin Dashboard** để thấy đơn bị kẹt `processing` vĩnh viễn.
+> Phần này giúp cậu **tự tay bắn `SIGKILL` giết nóng Backend ngay trên Cloud thật** khi đang đặt hàng trên **`https://tmf.34-142-154-149.sslip.io`** (Google Cloud VM `learntmf`, Singapore `asia-southeast1-b`), tận mắt thấy **Nginx trả `502 Bad Gateway`**, **PM2 tự động hồi sinh server**, nhưng đơn hàng vẫn **kẹt `processing` vĩnh viễn** vì chưa có Redis Queue!
+>
+> *(Nếu muốn chạy ở Local thay vì Cloud: đổi URL về `http://localhost:3000`, tự bật `node packages/server/src/index.js` + `npm run dev:client`, giết server bằng `Stop-Process -Force` hoặc đóng cửa sổ Terminal 1, và xem DB ở `mongodb://localhost:27017/tmf`.)*
+>
+> *(Nhớ chạy **Bước 7** ở cuối để đưa Cloud về lại `async-infra` bình thường nhé!)*
 
-### Chuẩn bị (3 nơi quan sát + 1 Terminal giết nóng)
+### Chuẩn bị (3 nơi quan sát)
 
-1. **MongoDB (+ giao diện xem DB):**
-   - Nếu xem trên trình duyệt: chạy `npm run docker:dev` rồi mở **Mongo Express** tại `http://localhost:8081` (database `tmf`, không cần đăng nhập).
-   - Hoặc mở **MongoDB Compass** và kết nối tới `mongodb://localhost:27017/tmf` (database `tmf`).
-2. **Terminal 1 — Bật Backend Baseline V1 (đặt trễ 8 giây để kịp tay giết nóng server):**
+1. **Trình duyệt Website thật:** mở **`https://tmf.34-142-154-149.sslip.io`**.
+2. **Cửa sổ SSH vào Google Cloud VM (`learntmf` — `34.142.154.149`):**
+   - Vào **Google Cloud Console → Compute Engine → VM instances** → bấm nút **`SSH`** ở dòng `learntmf`.
+   - Lên quyền root, chuyển `.env` sang **Baseline V1** (`ORDER_PROCESS_DELAY_MS=8000` để kịp tay bắn `kill -9`):
 
-```powershell
-$env:ENABLE_ASYNC_INFRA="false"
-$env:ORDER_PROCESS_DELAY_MS="8000"
-$env:SIMULATE_EMAIL_ERROR="false"
-node packages/server/src/index.js
+```bash
+sudo -i
+cd /var/www/TMF_Official
+sed -i 's/^ENABLE_ASYNC_INFRA=.*/ENABLE_ASYNC_INFRA=false/' .env
+sed -i 's/^ORDER_PROCESS_DELAY_MS=.*/ORDER_PROCESS_DELAY_MS=8000/' .env
+sed -i '/^SIMULATE_EMAIL_ERROR=/d' .env
+pm2 restart tmf-api
+pm2 status
+curl -s https://tmf.34-142-154-149.sslip.io/api/health
 ```
 
-> Đợi tới khi thấy dòng `TMF Server chay tai port 5000` và `[Mode] Baseline V1 (xu ly dong bo trong API, chi can MongoDB)`.
+> Ghi nhớ con số ở cột **`↺` (restart count)** của `tmf-api` trong `pm2 status` và xác nhận JSON trả về **`"mode":"baseline-v1"`**.
 
-3. **Terminal 2 — Bật Frontend Website:**
-
-```powershell
-npm run dev:client
-```
-
-> Mở trình duyệt vào `http://localhost:3000` (Vite tự proxy `/api` sang `http://localhost:5000`).
-
-4. **Terminal 3 (khuyến nghị):** Mở sẵn ở thư mục gốc `c:\Users\GP\Desktop\Learn` để dán lệnh giết nóng Backend (`SIGKILL`) ở Bước 4.
+3. **Soi MongoDB trên VPS (an toàn vì cổng `27017` chỉ mở nội bộ `127.0.0.1`):**
+   - **Cách nhanh:** chạy `docker exec tmf-mongodb mongosh ...` ngay trên cửa sổ SSH ở Bước 6.
+   - **Cách xem bằng chuột trên MongoDB Compass (tùy chọn):** mở SSH tunnel trên PowerShell laptop:
+     ```powershell
+     gcloud compute ssh learntmf --zone=asia-southeast1-b -- -L 27018:127.0.0.1:27017
+     ```
+     Rồi kết nối MongoDB Compass vào `mongodb://localhost:27018/tmf`.
 
 ---
 
 ### Bước 1 — Mở sẵn công cụ quan sát phía ngoài
 
-- **Trên trình duyệt Website (`http://localhost:3000`):** nhấn `F12` → chọn tab **Network** → chọn bộ lọc **Fetch/XHR** → tích ô **Preserve log**.
-- **Trên MongoDB Compass / Mongo Express (`http://localhost:8081`):** mở sẵn database `tmf` và để sẵn 4 collection: `products`, `orders`, `carts`, `outboxes`.
-- *(Tùy chọn)* Mở thêm 1 tab trình duyệt vào **`http://localhost:3000/admin`**.
+- **Trên trình duyệt Website (`https://tmf.34-142-154-149.sslip.io`):** nhấn `F12` → chọn tab **Network** → chọn bộ lọc **Fetch/XHR** → tích ô **Preserve log**.
+- *(Tùy chọn)* Mở thêm 1 tab trình duyệt vào **`https://tmf.34-142-154-149.sslip.io/admin`**.
 
-### Bước 2 — Kiểm tra tồn kho ban đầu & thêm vào giỏ trên Website
+### Bước 2 — Kiểm tra tồn kho ban đầu & thêm vào giỏ trên Website Cloud
 
-1. Vào `http://localhost:3000/catalog`, bấm chọn 1 sản phẩm (ví dụ: **Áo thun Boxy Cotton**).
-2. Chọn **Size `M`** → ghi nhớ tồn kho hiển thị (ví dụ: `Size M: Còn 18 sản phẩm`). Đối chiếu với collection `products` → `stock.M = 18` trong MongoDB.
+1. Vào `https://tmf.34-142-154-149.sslip.io/catalog`, bấm chọn 1 sản phẩm (ví dụ: **Áo thun Boxy Cotton**).
+2. Chọn **Size `M`** → ghi nhớ tồn kho hiển thị (ví dụ: `Size M: Còn 18 sản phẩm`).
 3. Bấm **`Thêm vào giỏ hàng →`**.
 
 ### Bước 3 — Vào trang Checkout, điền thông tin & bấm Đặt hàng
 
-1. Mở Giỏ hàng (`/cart` hoặc Cart Drawer) rồi chuyển sang `http://localhost:3000/checkout`.
+1. Mở Giỏ hàng (`/cart` hoặc Cart Drawer) rồi chuyển sang `https://tmf.34-142-154-149.sslip.io/checkout`.
 2. Điền thông tin test:
    - **Họ và tên:** `Khach Bi Crash UI`
    - **Email:** `test-ui-23@tmf.local`
@@ -293,69 +298,83 @@ npm run dev:client
 3. Bấm nút **Clear (⊘)** trong DevTools Network cho sạch log, sau đó bấm **`Xác nhận đặt hàng ↗`**.
 4. Xác nhận nút đổi thành **`Đang xử lý đơn hàng...`** và DevTools Network hiện `POST /api/orders` đang treo ở **`(pending)`**.
 
-### Bước 4 — Giết nóng Backend Server giữa chừng (sau khi bấm Đặt hàng khoảng 1–2 giây)
+### Bước 4 — Giết nóng tiến trình Backend trên Cloud bằng `SIGKILL` (sau 1–2 giây)
 
-Chọn **1 trong 2 cách** mô phỏng crash / mất điện đột ngột:
+Chuyển nhanh sang cửa sổ SSH của VPS và chạy ngay:
 
-- **Cách A (Terminal 3 — chuẩn `SIGKILL`, khuyến nghị):**
-
-```powershell
-$serverPid = (Get-NetTCPConnection -LocalPort 5000 -State Listen).OwningProcess
-Stop-Process -Id $serverPid -Force
-Write-Host "Da giet dot ngot server PID=$serverPid"
+```bash
+PID=$(pm2 pid tmf-api)
+echo "Dang giet dot ngot tmf-api PID=$PID (SIGKILL)"
+kill -9 "$PID"
 ```
 
-- **Cách B (bằng chuột):** Bấm thẳng nút **`X`** đóng cửa sổ **Terminal 1** (hoặc **End Task** tiến trình `node.exe` đang chạy Backend trong Task Manager).
+> **Cảnh báo kỹ thuật quan trọng:** Ở bài test 8 giây này, **KHÔNG dùng `pm2 stop tmf-api` hay `pm2 restart tmf-api`** vì PM2 sẽ gửi tín hiệu `SIGINT` kích hoạt `setupGracefulShutdown` trong [shutdown.js](../../../../packages/server/src/config/shutdown.js), làm server **đợi tối đa 10 giây** cho request hoàn tất nốt (`8s < 10s`). Phải dùng **`kill -9`** (`SIGKILL`) mới mô phỏng đúng tình huống **crash đột ngột / OOM Kill** trên server thật!
 
-> **Cảnh báo kỹ thuật quan trọng:** Ở bài test 8 giây này, **KHÔNG dùng `Ctrl + C` nhẹ** ở Terminal 1. Trong code thật ([shutdown.js](../../../../packages/server/src/config/shutdown.js)), server đã gắn `setupGracefulShutdown` nên khi nhận `SIGINT` (`Ctrl + C`) nó sẽ **đợi tối đa 10 giây** để HTTP request đang chạy hoàn tất nốt (`8s < 10s`), khiến đơn chạy xong `completed` thay vì tái hiện tình huống crash/mất điện đột ngột.
-
-### Bước 5 — Tận mắt thấy lỗi đứt kết nối trên Website & DevTools
+### Bước 5 — Tận mắt thấy lỗi trên Website Cloud, DevTools & PM2 tự hồi sinh
 
 1. **Trên Website (`/checkout`):**
-   - Hiện khung báo lỗi màu đỏ kèm Toast thông báo: **`Không thể kết nối máy chủ để tạo đơn hàng`** (do Vite proxy bị đứt kết nối từ Backend nên trả response rỗng, khiến `res.json()` rơi vào nhánh `catch`).
+   - Hiện khung báo lỗi màu đỏ kèm Toast thông báo: **`Không thể kết nối máy chủ để tạo đơn hàng`** (do Nginx bị đứt kết nối từ upstream port `5000` nên trả trang HTML `502 Bad Gateway`, khiến `res.json()` rơi vào nhánh `catch`).
    - Trang vẫn đứng ở `/checkout`, không chuyển sang `/success`, giỏ hàng vẫn còn nguyên sản phẩm.
 2. **Trên DevTools → Network:**
-   - Dòng `orders` (`POST /api/orders`) báo **màu đỏ** với Status **`500`** (Vite proxy báo lỗi kết nối tới port `5000`) hoặc **`(failed)`**.
-3. **Trên Terminal 2 (Vite Frontend):**
-   - Xuất hiện log lỗi proxy kiểu `[vite] http proxy error: /api/orders ...` (`ECONNRESET` / `socket hang up`).
+   - Dòng `orders` (`POST /api/orders`) báo **màu đỏ** với Status **`502`** (*Bad Gateway* từ Nginx).
+3. **Trên SSH VPS (điểm rất hay chỉ thấy rõ khi chạy Production bằng PM2):**
+   ```bash
+   pm2 status
+   ```
+   > Cậu sẽ thấy **PM2 đã tự động khởi động lại `tmf-api` trong tích tắc** (cột **`↺`** tăng thêm `+1`, PID mới hoàn toàn, website vẫn vào lại bình thường!).
 
-### Bước 6 — Khởi động lại Backend & soi MongoDB + `/orders` + `/admin`
+### Bước 6 — Đợi 10 giây sau khi PM2 đã tự restart, soi PM2 Log + MongoDB + `/orders` + `/admin`
 
-1. **Bật lại Backend ở Terminal 1** (hoặc mở Terminal mới nếu cậu đã đóng Terminal 1 bằng nút `X`) với cấu hình chạy bình thường `250ms`:
+1. **Xem log Backend trên SSH VPS:**
+   ```bash
+   pm2 logs tmf-api --lines 25 --nostream
+   ```
+   > Thấy server mới đã in `TMF Server chay tai port 5000` và `[Mode] Baseline V1...`, nhưng **hoàn toàn im lặng** — không hề có khung `[Email Service] GUI EMAIL XAC NHAN DON HANG` nào được tự gửi bù cho đơn vừa bị cắt ngang!
 
-```powershell
-$env:ENABLE_ASYNC_INFRA="false"
-$env:ORDER_PROCESS_DELAY_MS="250"
-$env:SIMULATE_EMAIL_ERROR="false"
-node packages/server/src/index.js
+2. **Soi trực tiếp MongoDB trên VPS (hoặc bấm Refresh trên MongoDB Compass cổng `27018`):**
+
+```bash
+docker exec tmf-mongodb mongosh tmf --quiet --eval "
+  print('--- KHO ---');
+  printjson(db.products.findOne({ name: 'Áo thun Boxy Cotton' }, { name: 1, 'stock.M': 1 }));
+  print('--- DON HANG ---');
+  printjson(db.orders.find({ customerEmail: 'test-ui-23@tmf.local' }, { orderNumber: 1, status: 1, emailSent: 1, emailSentAt: 1 }).toArray());
+  print('--- CARTS / OUTBOXES ---');
+  print('carts:', db.carts.countDocuments(), '| outboxes:', db.outboxes.countDocuments());
+"
 ```
 
-> Đợi 5–10 giây và nhìn **Terminal 1**: hoàn toàn **im lặng**, không có bất kỳ khung `[Email Service] GUI EMAIL XAC NHAN DON HANG` nào được tự gửi bù!
+> **Điều cậu tận mắt thấy:**
+> - **`products`:** `stock.M` **vẫn bị trừ còn `17`** (không tự hoàn kho).
+> - **`orders`:** đơn hàng của `test-ui-23@tmf.local` **kẹt vĩnh viễn** ở `status: "processing"`, `emailSent: false`, `emailSentAt: null`.
+> - **`carts`:** giỏ hàng vẫn chưa bị xóa.
+> - **`outboxes`:** **`0`** bản ghi (không có Outbox/Redis Queue lưu công việc dang dở).
 
-2. **Soi trực tiếp trong MongoDB Compass / Mongo Express (bấm Refresh):**
-   - **`products`:** `stock.M` **vẫn bị trừ còn `17`** (không tự hoàn kho).
-   - **`orders`:** đơn hàng của `test-ui-23@tmf.local` **kẹt vĩnh viễn** ở:
-     - `status: "processing"`
-     - `emailSent: false`
-     - `emailSentAt: null`
-   - **`carts`:** giỏ hàng vẫn chưa bị xóa.
-   - **`outboxes`:** **`0` bản ghi** (không có Outbox/Redis Queue lưu công việc dang dở).
-3. **Đối chiếu trên giao diện Website:**
-   - Mở **`http://localhost:3000/orders`** → nhập `test-ui-23@tmf.local` → bấm **`Tra cứu đơn`**: đơn nằm mãi ở trạng thái **`Đang xử lý`**.
-   - Mở **`http://localhost:3000/admin`** → bấm **`↻ Làm mới dữ liệu`**:
+3. **Đối chiếu trên giao diện Website Cloud:**
+   - Mở **`https://tmf.34-142-154-149.sslip.io/orders`** → nhập `test-ui-23@tmf.local` → bấm **`Tra cứu đơn`**: đơn nằm mãi ở trạng thái **`Đang xử lý`**.
+   - Mở **`https://tmf.34-142-154-149.sslip.io/admin`** → bấm **`↻ Làm mới dữ liệu`**:
      - Tab **Đơn hàng:** thấy đơn `test-ui-23@tmf.local` kẹt mãi ở **`Đang xử lý`**; bấm **`Xem ▼`** thấy `Email xác nhận: Chưa gửi`.
      - Tab **Hệ thống:** mục **Outbox Event Monitor** hiện **`Tổng: 0`**, chứng minh không có Queue/Outbox để hồi phục job sau khi server sống lại.
 
-### Bước 7 — Dọn dẹp sau khi test xong
+> **Bài học thực tế rút ra trên Cloud:** Kể cả khi Production đã có **PM2 tự động restart server sau crash**, nhưng nếu **không có Redis Queue + Worker**, mọi đơn hàng đang xử lý dở ngay lúc crash vẫn chết giữa chừng vĩnh viễn!
 
-- **Cách 1 (bằng tay trên UI / MongoDB):**
-  1. Trong MongoDB Compass / Mongo Express → collection `orders`, xóa các document có `customerEmail: "test-ui-23@tmf.local"`.
-  2. Vào `http://localhost:3000/admin` → tab **Sản phẩm** → bấm sửa để khôi phục tồn kho ban đầu (hoặc chạy `npm run seed`).
-- **Cách 2 (1 lệnh PowerShell cho nhanh):**
+### Bước 7 — Khôi phục Cloud & Dọn dẹp dữ liệu test (BẮT BUỘC)
 
-```powershell
-node -e "import('mongoose').then(async ({default: m}) => { await m.connect('mongodb://localhost:27017/tmf'); const d = await m.connection.db.collection('orders').deleteMany({ customerEmail: 'test-ui-23@tmf.local' }); console.log('Da xoa:', d.deletedCount); await m.disconnect(); })"
+Chạy trên cửa sổ SSH của VPS `learntmf`:
+
+```bash
+cd /var/www/TMF_Official
+
+# 1. Xoa don test va khoi phuc ton kho tren MongoDB Cloud
+docker exec tmf-mongodb mongosh tmf --quiet --eval "print('Da xoa orders:', db.orders.deleteMany({ customerEmail: 'test-ui-23@tmf.local' }).deletedCount)"
 npm run seed
+
+# 2. Dua Cloud ve lai che do Async Infra (Redis Queue + Worker) binh thuong
+sed -i 's/^ENABLE_ASYNC_INFRA=.*/ENABLE_ASYNC_INFRA=true/' .env
+sed -i 's/^ORDER_PROCESS_DELAY_MS=.*/ORDER_PROCESS_DELAY_MS=250/' .env
+sed -i '/^SIMULATE_EMAIL_ERROR=/d' .env
+pm2 restart tmf-api
+curl -s https://tmf.34-142-154-149.sslip.io/api/health
 ```
 
-- Nhấn `Ctrl + C` ở 2 cửa sổ Terminal chạy Backend và Frontend khi kết thúc bài test.
+> Kiểm tra dòng JSON cuối in ra **`"mode":"async-infra"`** là Cloud đã quay về trạng thái hoạt động bình thường. *(Nếu có mở SSH tunnel `27018` trên PowerShell laptop thì nhấn `Ctrl + C` để đóng.)*

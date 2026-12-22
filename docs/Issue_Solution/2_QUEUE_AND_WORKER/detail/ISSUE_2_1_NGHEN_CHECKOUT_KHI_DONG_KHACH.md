@@ -280,54 +280,57 @@ npm run seed
 
 ---
 
-## 6. Tự thực hành chạy tay ở phía ngoài (Website + DevTools + MongoDB)
+## 6. Tự thực hành chạy tay ở phía ngoài trên Cloud (Website + DevTools + MongoDB VPS)
 
-> Phần này giúp cậu **nhìn lỗi trực tiếp bằng mắt ngoài Terminal**: thao tác mua hàng thật trên Website (`http://localhost:3000`), theo dõi request treo trên **Chrome DevTools (Network)**, soi trạng thái chuyển đổi trực tiếp trong **MongoDB** (Compass hoặc Mongo Express), và đối chiếu trên **Admin Dashboard**.
+> Phần này giúp cậu **nhìn lỗi trực tiếp bằng mắt trên hạ tầng Cloud thật**: thao tác mua hàng trên Website công khai (**`https://tmf.34-142-154-149.sslip.io`** — Google Cloud VM `learntmf`, Singapore `asia-southeast1-b`), theo dõi request treo trên **Chrome DevTools (Network)**, soi trực tiếp **MongoDB chạy trong Docker trên VPS**, và đối chiếu trên **Admin Dashboard**.
 >
-> Ở bài test này ta đặt `ORDER_PROCESS_DELAY_MS="8000"` (**8 giây**) để cậu có dư thời gian chuyển cửa sổ sang MongoDB soi dữ liệu **ngay trong lúc nút đặt hàng đang bị treo**.
+> *(Nếu muốn chạy ở Local thay vì Cloud: đổi URL về `http://localhost:3000`, tự bật `node packages/server/src/index.js` + `npm run dev:client`, và xem DB trực tiếp ở `mongodb://localhost:27017/tmf` hoặc Mongo Express `http://localhost:8081`.)*
+>
+> Ở bài test này ta tạm đặt `ORDER_PROCESS_DELAY_MS=8000` (**8 giây**) trên VPS để cậu có dư thời gian chuyển cửa sổ soi dữ liệu **ngay trong lúc nút đặt hàng đang bị treo**. *(Nhớ chạy **Bước 7** ở cuối để đưa Cloud về lại `async-infra` bình thường nhé!)*
 
 ### Chuẩn bị (3 nơi quan sát)
 
-1. **MongoDB (+ giao diện xem DB):**
-   - Nếu xem trên trình duyệt: chạy `npm run docker:dev` rồi mở **Mongo Express** tại `http://localhost:8081` (database `tmf`, không cần đăng nhập).
-   - Hoặc mở **MongoDB Compass** và kết nối tới `mongodb://localhost:27017/tmf` (database `tmf`).
-2. **Terminal 1 — Bật Backend Baseline V1 (giữ request 8 giây để mô phỏng gửi email chậm):**
+1. **Trình duyệt Website thật:** mở **`https://tmf.34-142-154-149.sslip.io`** (có thể test bằng cả laptop lẫn điện thoại bật 4G!).
+2. **Cửa sổ SSH vào Google Cloud VM (`learntmf` — `34.142.154.149`):**
+   - Vào **Google Cloud Console → Compute Engine → VM instances** → bấm nút **`SSH`** ở dòng `learntmf`.
+   - Lên quyền root và chuyển file `.env` sang **Baseline V1** (`ORDER_PROCESS_DELAY_MS=8000`):
 
-```powershell
-$env:ENABLE_ASYNC_INFRA="false"
-$env:ORDER_PROCESS_DELAY_MS="8000"
-$env:SIMULATE_EMAIL_ERROR="false"
-node packages/server/src/index.js
+```bash
+sudo -i
+cd /var/www/TMF_Official
+sed -i 's/^ENABLE_ASYNC_INFRA=.*/ENABLE_ASYNC_INFRA=false/' .env
+sed -i 's/^ORDER_PROCESS_DELAY_MS=.*/ORDER_PROCESS_DELAY_MS=8000/' .env
+sed -i '/^SIMULATE_EMAIL_ERROR=/d' .env
+pm2 restart tmf-api
+curl -s https://tmf.34-142-154-149.sslip.io/api/health
 ```
 
-> Đợi tới khi thấy dòng `TMF Server chay tai port 5000` và `[Mode] Baseline V1 (xu ly dong bo trong API, chi can MongoDB)`.
+> Đợi tới khi thấy dòng JSON trả về có **`"mode":"baseline-v1"`** là sẵn sàng. *(Chỉnh thẳng `.env` rồi `pm2 restart tmf-api` giúp tránh bị PM2 cache biến môi trường cũ.)*
 
-3. **Terminal 2 — Bật Frontend Website:**
-
-```powershell
-npm run dev:client
-```
-
-> Mở trình duyệt vào `http://localhost:3000` (Vite tự proxy `/api` sang `http://localhost:5000`).
+3. **Soi MongoDB trên VPS (an toàn vì cổng `27017` chỉ mở nội bộ `127.0.0.1`):**
+   - **Cách nhanh (không cần cài thêm):** chạy lệnh `docker exec tmf-mongodb mongosh ...` ngay trên cửa sổ SSH ở Bước 4 & 5.
+   - **Cách xem bằng chuột trên MongoDB Compass (tùy chọn):** trên PowerShell laptop mở SSH tunnel (giữ cửa sổ đó chạy suốt lúc test):
+     ```powershell
+     gcloud compute ssh learntmf --zone=asia-southeast1-b -- -L 27018:127.0.0.1:27017
+     ```
+     Rồi mở **MongoDB Compass** kết nối tới `mongodb://localhost:27018/tmf` (database `tmf`, 4 collection: `products`, `orders`, `carts`, `outboxes`).
 
 ---
 
 ### Bước 1 — Mở sẵn công cụ quan sát phía ngoài
 
-- **Trên trình duyệt Website (`http://localhost:3000`):** nhấn `F12` → chọn tab **Network** → chọn bộ lọc **Fetch/XHR** → tích ô **Preserve log** (để giữ nguyên log kể cả khi bấm `F5` tải lại trang).
-- **Trên MongoDB Compass / Mongo Express (`http://localhost:8081`):** mở sẵn database `tmf` và để sẵn 4 collection: `products`, `orders`, `carts`, `outboxes`.
-- *(Tùy chọn)* Mở thêm 1 tab trình duyệt vào **`http://localhost:3000/admin`**.
+- **Trên trình duyệt Website (`https://tmf.34-142-154-149.sslip.io`):** nhấn `F12` → chọn tab **Network** → chọn bộ lọc **Fetch/XHR** → tích ô **Preserve log** (để giữ nguyên log kể cả khi bấm `F5` tải lại trang).
+- *(Tùy chọn)* Mở sẵn 1 tab khác vào **`https://tmf.34-142-154-149.sslip.io/admin`**.
 
-### Bước 2 — Kiểm tra tồn kho ban đầu & thêm vào giỏ trên Website
+### Bước 2 — Kiểm tra tồn kho ban đầu & thêm vào giỏ trên Website Cloud
 
-1. Vào `http://localhost:3000/catalog`, bấm chọn 1 sản phẩm (ví dụ: **Áo thun Boxy Cotton**).
-2. Chọn **Size `M`** → kiểm tra dòng tồn kho hiển thị (ví dụ: `Size M: Còn 18 sản phẩm`). Đối chiếu với collection `products` → `stock.M = 18` trong MongoDB.
+1. Vào `https://tmf.34-142-154-149.sslip.io/catalog`, bấm chọn 1 sản phẩm (ví dụ: **Áo thun Boxy Cotton**).
+2. Chọn **Size `M`** → ghi nhớ tồn kho hiển thị (ví dụ: `Size M: Còn 18 sản phẩm`).
 3. Bấm **`Thêm vào giỏ hàng →`**.
-   - Nếu bấm **Refresh** collection `carts` trong MongoDB lúc này, cậu sẽ thấy giỏ hàng vừa được lưu thật vào DB.
 
 ### Bước 3 — Vào trang Checkout & bấm Đặt hàng
 
-1. Mở Giỏ hàng (`/cart` hoặc Cart Drawer) rồi chuyển sang `http://localhost:3000/checkout`.
+1. Mở Giỏ hàng (`/cart` hoặc Cart Drawer) rồi chuyển sang `https://tmf.34-142-154-149.sslip.io/checkout`.
 2. Điền thông tin test:
    - **Họ và tên:** `Khach Test UI`
    - **Email:** `test-ui-21@tmf.local`
@@ -348,61 +351,84 @@ npm run dev:client
 2. **Trên DevTools → Network:**
    - Dòng `orders` (`POST /api/orders`) bị treo ở Status **`(pending)`**.
    - Bấm vào dòng `orders` → tab **Timing**: thanh **Waiting for server response (TTFB)** kéo dài liên tục suốt ~8 giây.
-3. **Chuyển nhanh sang MongoDB Compass / Mongo Express rồi bấm Refresh:**
-   - **`products`:** `stock.M` **đã bị trừ xuống `17`** ngay từ những mili-giây đầu tiên.
-   - **`orders`:** **đã xuất hiện đơn mới** của `test-ui-21@tmf.local` với:
-     - `status: "processing"`
-     - `emailSent: false`
-     - `emailSentAt: null`
-   - **`carts`:** giỏ hàng **vẫn chưa bị xóa**, vì API còn đang mắc kẹt ở dòng `await sendOrderConfirmationEmail(order)` chưa chạy tới bước xóa giỏ.
-   - **`outboxes`:** **`0` bản ghi** (chưa hề dùng Outbox/Queue).
+3. **Chuyển nhanh sang SSH VPS chạy lệnh soi MongoDB (hoặc bấm Refresh trên MongoDB Compass cổng `27018`):**
 
-> **Điểm mấu chốt cậu tự thấy bằng mắt:** DB đã trừ kho và tạo đơn xong từ giây `~0.05s`, nhưng khách vẫn bị treo đúng 8 giây chỉ vì API tự ôm việc gửi email trước khi trả kết quả!
+```bash
+docker exec tmf-mongodb mongosh tmf --quiet --eval "
+  print('--- KHO ---');
+  printjson(db.products.findOne({ name: 'Áo thun Boxy Cotton' }, { name: 1, 'stock.M': 1 }));
+  print('--- DON HANG ---');
+  printjson(db.orders.find({ customerEmail: 'test-ui-21@tmf.local' }, { orderNumber: 1, status: 1, emailSent: 1, emailSentAt: 1 }).toArray());
+  print('--- CARTS / OUTBOXES ---');
+  print('carts:', db.carts.countDocuments(), '| outboxes:', db.outboxes.countDocuments());
+"
+```
+
+> **Điều cậu tận mắt thấy:**
+> - **`products`:** `stock.M` **đã bị trừ xuống `17`** ngay từ những mili-giây đầu tiên.
+> - **`orders`:** **đã xuất hiện đơn mới** của `test-ui-21@tmf.local` với `status: "processing"`, `emailSent: false`, `emailSentAt: null`.
+> - **`carts`:** giỏ hàng **vẫn chưa bị xóa**, vì API đang mắc kẹt ở dòng `await sendOrderConfirmationEmail(order)`.
+> - **`outboxes`:** **`0`** bản ghi (chưa hề dùng Outbox/Queue).
+>
+> **Điểm mấu chốt:** DB trên Cloud đã trừ kho và tạo đơn xong từ giây `~0.05s`, nhưng khách vẫn bị treo đúng 8 giây chỉ vì API tự ôm việc gửi email trước khi trả kết quả!
 
 ### Bước 5 — Quan sát sau khi hết 8 giây (khi API trả `HTTP 201`)
 
-1. **Website:** Tự chuyển sang trang `/success`, hiện:
+1. **Website:** Tự chuyển sang `/success`, hiện:
    - `Đặt hàng thành công`
    - `Mã đơn: #TMF-...` · `Trạng thái: Hoàn thành`
    - `Đã gửi email xác nhận tới test-ui-21@tmf.local`
-2. **DevTools → Network:** Dòng `POST /api/orders` đổi từ `(pending)` sang Status **`201`**, cột **Time ≈ `8.05 s`**.
-3. **MongoDB (bấm Refresh):**
+2. **DevTools → Network:** Dòng `POST /api/orders` đổi từ `(pending)` sang Status **`201`**, cột **Time ≈ `8.1 s`**.
+3. **MongoDB (chạy lại lệnh `mongosh` ở Bước 4 hoặc Refresh Compass):**
    - **`orders`:** Document đơn vừa tạo đổi sang `status: "completed"`, `emailSent: true`, và `emailSentAt` đã có timestamp.
    - **`carts`:** Document giỏ hàng vừa được xóa sạch.
-4. **Admin Dashboard (`http://localhost:3000/admin`):**
+4. **Log Backend trên SSH VPS:**
+   ```bash
+   pm2 logs tmf-api --lines 25 --nostream
+   ```
+   > Thấy khung `[Email Service] GUI EMAIL XAC NHAN DON HANG`. *(Lưu ý: trên Cloud đang chạy `NODE_ENV=production`, nên middleware `requestLogger.js` sẽ không in dòng `[API] POST /api/orders ...` như lúc chạy Dev ở Local.)*
+5. **Admin Dashboard (`https://tmf.34-142-154-149.sslip.io/admin`):**
    - Bấm **`↻ Làm mới dữ liệu`**.
    - Tab **Đơn hàng:** thấy đơn `test-ui-21@tmf.local` trạng thái **`Hoàn thành`**; bấm **`Xem ▼`** thấy `Email xác nhận: Đã gửi`.
-   - Tab **Hệ thống:** mục **Outbox Event Monitor** hiện **`Tổng: 0`** (`Chưa có bản ghi Outbox nào`), xác nhận đơn đang chạy đồng bộ trực tiếp trong API chứ chưa qua Queue.
+   - Tab **Hệ thống:** mục **Outbox Event Monitor** hiện **`Tổng: 0`** (`Chưa có bản ghi Outbox nào`), xác nhận đơn đang chạy đồng bộ chưa qua Queue.
 
-### Bước 6 — Thử thêm 2 kịch bản thực tế ngay trên trình duyệt
+### Bước 6 — Thử thêm 2 kịch bản thực tế ngay trên Cloud
 
 #### Kịch bản A — Khách sốt ruột bấm `F5` giữa chừng (tái hiện lỗi đặt trùng đơn)
 
 1. Thêm sản phẩm vào giỏ → vào `/checkout` → điền lại email `test-ui-21@tmf.local` → bấm **`Xác nhận đặt hàng ↗`**.
 2. Mới chờ **~2 giây** (khi nút vẫn đang ghi `Đang xử lý đơn hàng...`), nhấn **`F5`** tải lại trang (hoặc đóng tab).
    - Nhờ đã bật **Preserve log**, trong DevTools → Network cậu sẽ thấy dòng request `orders` bị client cắt ngang (**`(canceled)`**).
-3. Mở **`http://localhost:3000/orders`**, nhập `test-ui-21@tmf.local` rồi bấm **`Tra cứu đơn`** (hoặc bấm Refresh collection `orders` trong MongoDB).
+3. Mở **`https://tmf.34-142-154-149.sslip.io/orders`**, nhập `test-ui-21@tmf.local` rồi bấm **`Tra cứu đơn`**.
 4. **Hậu quả nhìn thấy ngay:** Đơn hàng **vẫn đã được tạo (`Hoàn thành`)** và **tồn kho đã bị trừ thêm 1**, dù trên màn hình khách không hề thấy thông báo đặt thành công → ngoài đời khách tưởng bị lỗi mạng nên bấm đặt lại, gây **trùng đơn** và trừ kho 2 lần.
 
-#### Kịch bản B — Mở 2 cửa sổ đặt hàng gần như cùng lúc
+#### Kịch bản B — Mở 2 thiết bị / 2 cửa sổ đặt hàng gần như cùng lúc
 
-1. Mở 1 cửa sổ trình duyệt thường + 1 cửa sổ Ẩn danh (`Ctrl + Shift + N`), cả hai cùng vào `http://localhost:3000`.
-2. Trên cả 2 cửa sổ: thêm sản phẩm vào giỏ, điền sẵn form `/checkout`, mở DevTools Network (lọc **Fetch/XHR**).
-3. Bấm **`Xác nhận đặt hàng ↗`** lần lượt thật nhanh ở cả 2 cửa sổ.
-4. **Cậu sẽ thấy:** Cả 2 trình duyệt đều bị đứng ở nút `Đang xử lý đơn hàng...` ~8 giây.
-   - *Lưu ý kỹ thuật cho chính xác:* Trong code dev hiện tại, độ trễ 8s được giả lập bằng `setTimeout` (`sleep()`) vốn chạy bất đồng bộ (non-blocking) trên Node.js Event Loop, nên 2–3 tab bấm trên `POST /api/orders` sẽ cùng treo **song song ~8s** ở mỗi tab (khách vẫn bị giữ màn hình rất lâu). Còn con số **cộng dồn tuyến tính `1s → 10s`** ở Mục 2 là kịch bản mô phỏng **1 kênh SMTP/kho thật bị giới hạn kết nối đồng thời**, khiến request của người sau phải xếp hàng chờ người trước xong rồi mới tới lượt (`8s → 16s → 24s...`).
+1. Mở 1 cửa sổ trình duyệt trên laptop + 1 **điện thoại bật 4G** (hoặc cửa sổ Ẩn danh `Ctrl + Shift + N`), cả hai cùng vào `https://tmf.34-142-154-149.sslip.io`.
+2. Trên cả 2 nơi: thêm sản phẩm vào giỏ, điền sẵn form `/checkout`.
+3. Bấm **`Xác nhận đặt hàng ↗`** gần như cùng lúc ở cả 2 thiết bị.
+4. **Cậu sẽ thấy:** Cả 2 màn hình đều bị đứng ở nút `Đang xử lý đơn hàng...` ~8 giây.
+   - *Lưu ý kỹ thuật cho chính xác:* Trong code hiện tại, độ trễ 8s được giả lập bằng `setTimeout` (`sleep()`) vốn chạy bất đồng bộ (non-blocking) trên Node.js Event Loop, nên 2–3 request bấm lên `POST /api/orders` sẽ cùng treo **song song ~8s** (mỗi khách vẫn bị giữ màn hình rất lâu). Còn con số **cộng dồn tuyến tính `1s → 10s`** ở Mục 2 là kịch bản mô phỏng **1 kênh SMTP/kho thật bị giới hạn kết nối đồng thời**, khiến người sau phải xếp hàng chờ người trước xong mới tới lượt (`8s → 16s → 24s...`).
+   - *Lưu ý thực tế về Nginx trên Cloud:* Nginx mặc định chờ phản hồi từ Backend tối đa **60 giây**. Nếu cậu tăng `ORDER_PROCESS_DELAY_MS` lên quá `60000` (hoặc hàng đợi nghẽn quá 60s), Nginx sẽ cắt ngang kết nối và trả thẳng lỗi **`504 Gateway Timeout`** cho khách!
 
-### Bước 7 — Dọn dẹp sau khi test xong
+### Bước 7 — Khôi phục Cloud & Dọn dẹp dữ liệu test (BẮT BUỘC)
 
-- **Cách 1 (bằng tay trên UI / MongoDB):**
-  1. Trong MongoDB Compass / Mongo Express → collection `orders`, xóa các document có `customerEmail: "test-ui-21@tmf.local"`.
-  2. Vào `http://localhost:3000/admin` → tab **Sản phẩm** → bấm sửa để khôi phục lại số lượng tồn kho ban đầu (hoặc chạy `npm run seed`).
-- **Cách 2 (1 lệnh PowerShell cho nhanh):**
+Chạy trên cửa sổ SSH của VPS `learntmf`:
 
-```powershell
-node -e "import('mongoose').then(async ({default: m}) => { await m.connect('mongodb://localhost:27017/tmf'); const d = await m.connection.db.collection('orders').deleteMany({ customerEmail: 'test-ui-21@tmf.local' }); console.log('Da xoa:', d.deletedCount); await m.disconnect(); })"
+```bash
+cd /var/www/TMF_Official
+
+# 1. Xoa don test va khoi phuc ton kho tren MongoDB Cloud
+docker exec tmf-mongodb mongosh tmf --quiet --eval "print('Da xoa orders:', db.orders.deleteMany({ customerEmail: 'test-ui-21@tmf.local' }).deletedCount)"
 npm run seed
+
+# 2. Dua Cloud ve lai che do Async Infra (Redis Queue + Worker) binh thuong
+sed -i 's/^ENABLE_ASYNC_INFRA=.*/ENABLE_ASYNC_INFRA=true/' .env
+sed -i 's/^ORDER_PROCESS_DELAY_MS=.*/ORDER_PROCESS_DELAY_MS=250/' .env
+sed -i '/^SIMULATE_EMAIL_ERROR=/d' .env
+pm2 restart tmf-api
+curl -s https://tmf.34-142-154-149.sslip.io/api/health
 ```
 
-- Nhấn `Ctrl + C` ở 2 cửa sổ Terminal chạy Backend và Frontend khi kết thúc bài test.
+> Kiểm tra dòng JSON cuối in ra **`"mode":"async-infra"`** là Cloud đã quay về trạng thái hoạt động bình thường. *(Nếu có mở SSH tunnel `27018` trên PowerShell laptop thì nhấn `Ctrl + C` để đóng.)*
 
