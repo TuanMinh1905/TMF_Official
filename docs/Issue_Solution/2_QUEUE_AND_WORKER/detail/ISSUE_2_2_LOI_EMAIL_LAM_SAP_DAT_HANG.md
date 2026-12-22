@@ -219,3 +219,109 @@ node -e "import('mongoose').then(async ({default: m}) => { await m.connect('mong
 npm run seed
 ```
 
+---
+
+## 6. Tự thực hành chạy tay ở phía ngoài (Website + DevTools + MongoDB)
+
+> Phần này giúp cậu **nhìn lỗi trực tiếp bằng mắt ngoài Terminal**: thao tác mua hàng thật trên Website (`http://localhost:3000`) khi dịch vụ gửi email đang bị lỗi, theo dõi request đỏ `HTTP 500` trên **Chrome DevTools (Network)**, rồi soi trực tiếp **MongoDB**, **`/orders`**, **`/catalog`** và **Admin Dashboard** để thấy kho đã bị trừ và đơn bị kẹt nửa chừng.
+
+### Chuẩn bị (3 nơi quan sát)
+
+1. **MongoDB (+ giao diện xem DB):**
+   - Nếu xem trên trình duyệt: chạy `npm run docker:dev` rồi mở **Mongo Express** tại `http://localhost:8081` (database `tmf`, không cần đăng nhập).
+   - Hoặc mở **MongoDB Compass** và kết nối tới `mongodb://localhost:27017/tmf` (database `tmf`).
+2. **Terminal 1 — Bật Backend Baseline V1 cố tình bật lỗi SMTP:**
+
+```powershell
+$env:ENABLE_ASYNC_INFRA="false"
+$env:ORDER_PROCESS_DELAY_MS="500"
+$env:SIMULATE_EMAIL_ERROR="true"
+node packages/server/src/index.js
+```
+
+> Đợi tới khi thấy dòng `TMF Server chay tai port 5000` và `[Mode] Baseline V1 (xu ly dong bo trong API, chi can MongoDB)`.
+
+3. **Terminal 2 — Bật Frontend Website:**
+
+```powershell
+npm run dev:client
+```
+
+> Mở trình duyệt vào `http://localhost:3000` (Vite tự proxy `/api` sang `http://localhost:5000`).
+
+---
+
+### Bước 1 — Mở sẵn công cụ quan sát phía ngoài
+
+- **Trên trình duyệt Website (`http://localhost:3000`):** nhấn `F12` → chọn tab **Network** → chọn bộ lọc **Fetch/XHR** → tích ô **Preserve log**.
+- **Trên MongoDB Compass / Mongo Express (`http://localhost:8081`):** mở sẵn database `tmf` và để sẵn 4 collection: `products`, `orders`, `carts`, `outboxes`.
+- *(Tùy chọn)* Mở thêm 1 tab trình duyệt vào **`http://localhost:3000/admin`**.
+
+### Bước 2 — Kiểm tra tồn kho ban đầu & thêm vào giỏ trên Website
+
+1. Vào `http://localhost:3000/catalog`, bấm chọn 1 sản phẩm (ví dụ: **Áo thun Boxy Cotton**).
+2. Chọn **Size `M`** → ghi nhớ tồn kho hiển thị (ví dụ: `Size M: Còn 18 sản phẩm`). Đối chiếu với collection `products` → `stock.M = 18` trong MongoDB.
+3. Bấm **`Thêm vào giỏ hàng →`**.
+
+### Bước 3 — Vào trang Checkout, điền thông tin & bấm Đặt hàng
+
+1. Mở Giỏ hàng (`/cart` hoặc Cart Drawer) rồi chuyển sang `http://localhost:3000/checkout`.
+2. Điền thông tin test:
+   - **Họ và tên:** `Khach Test UI 2.2`
+   - **Email:** `test-ui-22@tmf.local`
+   - **Số điện thoại:** `0900000022`
+   - **Tỉnh / Thành phố:** `Ha Noi`
+   - **Phường / Xã:** `Trang Tien`
+   - **Số nhà, tên đường:** `10 Pho Hue`
+   - **Thanh toán:** chọn `Thanh toán khi nhận hàng (COD)`
+3. Bấm nút **Clear (⊘)** trong DevTools Network cho sạch log, sau đó bấm **`Xác nhận đặt hàng ↗`**.
+
+### Bước 4 — Tận mắt thấy lỗi ngay trên Website, DevTools & MongoDB
+
+1. **Trên Website (`/checkout`):**
+   - Hiện **khung báo lỗi màu đỏ** ngay đầu trang kèm **Toast thông báo** đúng nội dung: `SMTP connection timeout (503 Service Unavailable)`.
+   - Trang **vẫn đứng im ở `/checkout`**, **không chuyển sang `/success`**.
+   - **Giỏ hàng vẫn còn nguyên sản phẩm**, nút **`Xác nhận đặt hàng ↗`** sáng trở lại như thể chưa hề đặt hàng thành công!
+2. **Trên DevTools → Network:**
+   - Dòng `orders` (`POST /api/orders`) báo **màu đỏ**, Status **`500`**.
+   - Bấm vào dòng `orders` → tab **Response** thấy: `{"success":false,"message":"SMTP connection timeout (503 Service Unavailable)"}`.
+3. **Chuyển sang MongoDB Compass / Mongo Express rồi bấm Refresh:**
+   - **`products`:** `stock.M` **ĐÃ BỊ TRỪ xuống `17`** dù khách vừa thấy màn hình báo lỗi 500!
+   - **`orders`:** **ĐÃ CÓ ĐƠN HÀNG MỚI** của `test-ui-22@tmf.local` bị kẹt ở:
+     - `status: "processing"`
+     - `emailSent: false`
+     - `emailSentAt: null`
+   - **`carts`:** giỏ hàng **vẫn còn nguyên** (vì API văng lỗi trước bước `Cart.findOneAndDelete`).
+   - **`outboxes`:** **`0` bản ghi** (không có Outbox/Queue để retry gửi email tự động).
+
+### Bước 5 — Đối chiếu ngược trên giao diện `/orders`, `/catalog` và `/admin`
+
+1. **Mở `http://localhost:3000/orders`** → nhập `test-ui-22@tmf.local` → bấm **`Tra cứu đơn`**: bất ngờ thấy **đơn hàng đã tồn tại** với trạng thái **`Đang xử lý`**!
+2. **Quay lại `http://localhost:3000/catalog`** (nhấn `F5` tải lại), mở lại **Áo thun Boxy Cotton** Size `M` → thấy tồn kho hiển thị đã tụt xuống **`Còn 17 sản phẩm`**.
+3. **Mở `http://localhost:3000/admin`** → bấm **`↻ Làm mới dữ liệu`**:
+   - Tab **Đơn hàng:** thấy đơn `test-ui-22@tmf.local` ở trạng thái **`Đang xử lý`**; bấm **`Xem ▼`** thấy `Email xác nhận: Chưa gửi`.
+   - Tab **Hệ thống:** mục **Outbox Event Monitor** hiện **`Tổng: 0`**, không có job retry tự động nào.
+
+### Bước 6 — Mô phỏng hậu quả thực tế (khách bấm đặt lại lần 2 → trùng đơn)
+
+1. Quay lại trang **`/checkout`** (nơi giỏ hàng vẫn còn nguyên) và bấm **`Xác nhận đặt hàng ↗`** thêm **1 lần nữa** → lại văng lỗi đỏ **`500`** `SMTP connection timeout (503 Service Unavailable)`.
+2. Bấm **Refresh** trong MongoDB (`orders` & `products`) hoặc trên `/admin`: cậu sẽ thấy **đẻ ra 2 đơn trùng nhau cùng kẹt `processing`** và **tồn kho bị trừ mất 2 (`18 → 16`)**!
+
+### Bước 7 — Dọn dẹp sau khi test xong
+
+1. Ở **Terminal 1**, nhấn `Ctrl + C` để tắt Backend và gỡ biến lỗi SMTP:
+
+```powershell
+Remove-Item Env:SIMULATE_EMAIL_ERROR -ErrorAction SilentlyContinue
+```
+
+2. Ở **Terminal 2**, nhấn `Ctrl + C` để tắt Frontend.
+3. Dọn dữ liệu test:
+   - **Cách 1 (bằng tay trên UI / MongoDB):** Xóa các document có `customerEmail: "test-ui-22@tmf.local"` trong collection `orders` (và xóa giỏ hàng test trong `carts` nếu cần), sau đó vào `/admin` (tab **Sản phẩm**) khôi phục tồn kho ban đầu hoặc chạy `npm run seed`.
+   - **Cách 2 (1 lệnh PowerShell cho nhanh):**
+
+```powershell
+node -e "import('mongoose').then(async ({default: m}) => { await m.connect('mongodb://localhost:27017/tmf'); const d = await m.connection.db.collection('orders').deleteMany({ customerEmail: 'test-ui-22@tmf.local' }); console.log('Da xoa:', d.deletedCount); await m.disconnect(); })"
+npm run seed
+```
+

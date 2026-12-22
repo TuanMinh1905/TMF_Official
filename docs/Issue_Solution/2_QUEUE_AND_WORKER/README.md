@@ -39,7 +39,7 @@ node packages/server/scripts/repro-issue2-no-queue.js
 
 > Mọi đơn hàng thử nghiệm (email prefix `repro-v1-*`) đều được script tự động xóa và khôi phục chính xác tồn kho Size `M` sau khi chạy xong.
 
-> **Tự thực hành chạy tay (không dùng script):** Mỗi file `detail/ISSUE_2_*.md` ở trên đều có **Mục 5 (`Tự thực hành chạy tay từng bước`)** được tách biệt rõ ràng ở cuối file, gồm từng lệnh PowerShell cụ thể để cậu tự bật server thật, tự gọi API, tự gây lỗi và tự kiểm chứng MongoDB bằng mắt.
+> **Tự thực hành chạy tay (không dùng script):** Mỗi file `detail/ISSUE_2_*.md` ở trên đều có **Mục 5 (`Tự thực hành chạy tay từng bước` bằng PowerShell trên Terminal)** và **Mục 6 (`Tự thực hành chạy tay ở phía ngoài` trên Website `http://localhost:3000` + DevTools Network + Admin Dashboard + MongoDB Compass / Mongo Express)** được tách biệt rõ ràng ở cuối file để cậu tự tay thao tác, tự gây lỗi và tự kiểm chứng bằng mắt.
 
 ---
 
