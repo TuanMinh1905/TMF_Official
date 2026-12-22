@@ -4,6 +4,12 @@
 TMF (TuanMinh Fashion) — Website thuong mai dien tu thoi trang unisex phong cach Seoul Earth.
 Monorepo voi npm workspaces: `packages/client` (React) va `packages/server` (Express).
 
+## Truoc khi bat dau moi task
+
+### Auto Pull GitHub
+- Luon chay `git pull` de keo code moi nhat tu GitHub ve truoc khi bat dau bat ky task nao.
+- Neu dang co thay doi chua commit hoac xay ra conflict khi pull, bao lai user truoc khi xu ly — KHONG tu y xoa hay ghi de thay doi dang co.
+
 ## Sau moi task quan trong, thuc hien 4 viec:
 
 ### 1. Auto Push GitHub
