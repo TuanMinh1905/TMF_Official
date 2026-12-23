@@ -1,139 +1,127 @@
-# 2.1 · Queue & Worker — Khách chờ gì?
+# 2.1 · Queue and Worker
 
-[← Quay lại bản Keyword](../2_1_Queue_Worker.md)
-
-> **Câu hỏi gốc** · Khách thứ 10 nhận mã đơn gần như ngay lập tức, nhưng email của họ vẫn phải chờ. Vậy mình đã giải quyết được gì?
->
-> **Mình đã rút ngắn thời gian khách đứng ở quầy.** Khách có thể rời đi khi hệ thống đã ghi nhận đơn. Muốn biết công việc phía sau mất bao lâu, phải nhìn thêm log Worker.
-
-[01 · Issue](#issue) · [02 · Target](#target) · [03 · Solution](#solution) · [04 · Test lại](#test) · [Đọc lỗi nhanh](#debug)
+[← Quay lại bản Keyword](../2_1_Queue_Worker.md) · [Nhảy tới phần Test](#test)
 
 <a id="issue"></a>
 
-## 01 · Issue — Tại sao 3 khách cùng chờ 8 giây?
+## 1. Issue
 
-### Hình dung ở quầy thu ngân
+**Pipeline tuần tự :**
 
-**Một đơn** đi qua các bước theo thứ tự. Khách đặt mua → thu ngân A nhận đơn và trừ kho → A tự đi lấy đồ, kiểm size, đóng gói → A chờ gửi email xác nhận → A mới đưa phiếu cho khách.
+- Giả sử : Khách đặt mua → Thu ngân A nhận đơn & trừ tồn kho → Thu ngân A TỰ VÀO KHO lấy đồ, kiểm size & đóng gói → Thu ngân A tự gửi email xác nhận cho khách (chờ SMTP xong) → Thu ngân mới quay lại tiếp khách tiếp ❌
 
-Nếu cả cửa hàng chỉ có **một thu ngân và chỉ phục vụ từng người một**, khách tiếp theo phải đợi. Điều kiện ấy giải thích kịch bản nối đuôi. Trong TMF, lấy đồ và đóng gói chỉ là hình dung. Khi chờ email, Node.js vẫn có thể tiếp nhận đơn khác.
+**Ánh xạ Code : Ảnh 1**
 
-### Ánh xạ vào code · Baseline V1
+```text
+Client đặt hàng (POST /api/orders)
+  → API Server nhận đơn, trừ tồn kho & tạo Order (pending) trên MongoDB
+  → API Server TỰ xử lý đồng bộ trong request (pending → processing)
+  → API Server tự gọi Email Service gửi email xác nhận (chờ xong mới đổi completed)
+  → API Server mới trả Response (HTTP 201) về cho Client ❌
+```
 
-**Client** bấm đặt hàng → **API** xử lý từng bước dưới đây trong cùng một request.
+**Vấn đề ta gặp phải.**
 
-| Bước | TMF thực hiện | Dấu hiệu nhìn thấy |
-| --- | --- | --- |
-| 1 | [Nhận `POST /api/orders`](../../../packages/server/src/routes/orderRoutes.js#L13), kiểm tra dữ liệu, giá và tồn kho theo size | Nút đặt hàng chuyển sang trạng thái đang xử lý |
-| 2 | [Trừ kho và tạo Order](../../../packages/server/src/controllers/orderController.js#L132-L165) trong MongoDB | Đơn mới có trạng thái `pending` |
-| 3 | [Đổi sang `processing` và chờ Email Service](../../../packages/server/src/controllers/orderController.js#L167-L176) | Đơn đã tồn tại, trình duyệt vẫn chờ phản hồi |
-| 4 | Ghi `completed`, `emailSent`, `emailSentAt`, xóa giỏ nếu có rồi [trả HTTP 201](../../../packages/server/src/controllers/orderController.js#L193-L197) | Client mới chuyển sang trang thành công |
+- Giả sử có 10 khách hàng cùng ấn mua hàng.
+- NodeJS với khả năng xử lí bất đồng bộ sẽ cùng lúc xử lí cả 10 đơn hàng theo cái Pipeline phía trên
+- Nếu VPS hay Server đủ tài nguyên  ( Tài nguyên là CPU, RAM, Redis, .....) thì time của khách 1 sẽ bằng time của khách 10
+- Nghĩa là khách thứ 1 chờ 8 giây để nhận thông báo mua hàng thành công thì khách thứ 10 cũng chờ 8 giây : 1 = 10 = 8s
 
-**Hai chữ “pending” rất dễ nhầm.** Trong Network, `(pending)` nghĩa là trình duyệt đang đợi API. Trong MongoDB, `status: "pending"` là trạng thái nghiệp vụ của đơn. Ở Baseline, lúc trình duyệt còn chờ email, đơn thường đã là `processing`.
+> **Bổ sung · 1 = 10 = 8s**
+>
+> Dấu `=` ở đây hiểu là **xấp xỉ**. Trong cùng một đơn, các bước chạy theo thứ tự. Giữa các đơn, [`await sleep(8000)`](../../../packages/server/src/services/emailService.js#L3-L18) cho phép Node.js làm việc khác trong lúc chờ. Đó là lý do mình mở 3 tab, cả 3 đều chờ khoảng 8s.
+>
+> Câu “Thu ngân mới quay lại tiếp khách tiếp” đúng ở [bài test ép tuần tự](../../../packages/server/scripts/repro-issue2-no-queue.js#L98-L107). Script cho từng đơn chạy nối đuôi, mỗi đơn khoảng **1s** nên khách 10 chờ **≈ 10,2s**. [API trên web](../../../packages/server/src/routes/orderRoutes.js#L13) không ép 10 khách lần lượt như vậy.
 
-### Vì sao khách 1 ≈ khách 10 ≈ 8s?
+- Nhưng nếu có cùng lúc 10.000 khách cùng ấn mua hàng
+- Làm gì có cái Server quái quỷ nào đủ sức xử lí cùng lúc 10.000 cái đơn đó
+- Giống như việc mày mở Chrome lên xử lí mở khóa fb.
+- Một cái máy mở cùng lúc 10.000 cái chrome lên thì đảm bảo máy nổ cmnl
 
-[Email Service](../../../packages/server/src/services/emailService.js#L3-L22) dùng `await sleep(delayMs)` với `setTimeout`. Trong lúc đơn 1 chờ bộ đếm 8 giây, Node.js có thể bắt đầu bộ đếm của đơn 2, 3… Mỗi request vẫn chờ email của chính nó. Các khoảng chờ có thể chồng lên nhau.
-
-| Cùng bấm gần như một lúc | Khách 1 | Khách 2 | Khách 3 | Khách 10 |
-| --- | ---: | ---: | ---: | ---: |
-| Baseline, mỗi email chờ 8s, còn đủ năng lực xử lý | ≈ 8s | ≈ 8s | ≈ 8s | ≈ 8s |
-| Giả sử chỉ cho chạy 1 đơn mỗi lần, mỗi đơn 8s | ≈ 8s | ≈ 16s | ≈ 24s | ≈ 80s |
-
-> [!IMPORTANT]
-> **Con số 10,2 giây đến từ đâu?** [Script tái hiện](../../../packages/server/scripts/repro-issue2-no-queue.js#L98-L107) tạo riêng `/api/orders-serial-channel`. Nó nối cả hàm `createOrder` vào một chuỗi Promise. Mỗi đơn mất khoảng **1 giây** nên đơn cuối chờ 9 lượt rồi đến lượt mình. [Log gốc ghi 10.238 ms (≈ 10,24s)](../../Issue_Solution/2_QUEUE_AND_WORKER/detail/ISSUE_2_1_NGHEN_CHECKOUT_KHI_DONG_KHACH.md#L124-L139). Website gọi `/api/orders` và không đi qua chuỗi này.
-
-### Nếu tăng lên 10.000 khách?
-
-Tớ hình dung có 10.000 việc cần làm bằng Chrome. Mở hết cửa sổ cùng lúc sẽ giữ rất nhiều RAM, kể cả lúc chờ trang tải. Ghi lại 10.000 việc rồi cho vài cửa sổ làm dần thì dễ kiểm soát hơn. Một request chờ timer nhẹ hơn rất nhiều so với một cửa sổ Chrome, nên ví dụ này chỉ minh họa **số việc đang hoạt động**.
-
-Khả năng chịu tải còn tùy CPU, RAM, kết nối MongoDB, giới hạn dịch vụ email và lưu lượng mạng. Khi bật Queue, Redis cũng cần bộ nhớ để giữ việc chờ. Nếu API hoặc MongoDB nghẽn ngay ở bước nhận đơn, đưa email ra nền vẫn chưa giải quyết được chỗ nghẽn đó. Cần kiểm tra riêng trường hợp nhiều người cùng mua chiếc áo cuối cùng, vì Queue email không bảo vệ tồn kho.
+> **Bổ sung · 10.000 Chrome**
+>
+> Điểm giống nhau là lượng việc cùng chiếm tài nguyên. Một request chờ email nhẹ hơn nhiều so với một cửa sổ Chrome. Có chịu nổi 10.000 đơn hay không còn tùy CPU, RAM, kết nối MongoDB, dịch vụ email và tải thực tế. Ở Baseline, API đặt hàng chưa dùng Redis cho Queue.
 
 <a id="target"></a>
 
-## 02 · Target — Tách hai mốc thời gian
+## 2. Target sau khi fix :
 
-| Câu hỏi | Đo ở đâu? | Mục tiêu của bài này |
-| --- | --- | --- |
-| Khách mất bao lâu để nhận mã đơn? | Network → `POST /api/orders` → **Time** | Thử với một đơn, kỳ vọng dưới 1s khi bật Infra và hệ thống rảnh |
-| Riêng việc gửi email mất bao lâu? | PM2 → `[Email Worker]` → `emailMs` | Vẫn khoảng 8.000 ms trong phép thử |
-| Từ lúc nhận đơn đến khi email xong là bao lâu? | MongoDB → `emailSentAt − createdAt` | Khoảng 9s nếu không phải xếp hàng, lâu hơn nếu có việc chờ |
+- Đồng thời cùng 10.000 khách hàng nhận thông báo đã Đặt Hàng Thành Công
+- Còn xử lí phía sau thì Ta sẽ từ từ xử lí theo tuần tự
 
-**Với đợt sale**, mục tiêu là nhận nhanh những đơn hợp lệ còn đủ hàng, trả đúng mã đơn và theo dõi được phần việc còn lại. Mốc 10.000 khách là giả định để thiết kế. Muốn công bố sức chịu tải cần kiểm thử riêng, đo thời gian phản hồi, tỷ lệ lỗi, tồn kho và lượng job tồn đọng.
+> **Bổ sung · Khách đang nhận xác nhận gì?**
+>
+> `201` nghĩa là hệ thống đã tạo đơn và có mã đơn. Khách có thể rời quầy khi email vẫn chưa gửi xong. 10.000 là mục tiêu giả định cho đợt sale. Chỉ những đơn hợp lệ, còn hàng và được tạo thành công mới nhận `201`. Muốn biết hệ thống chịu tải đến đâu cần đo riêng.
 
 <a id="solution"></a>
 
-## 03 · Solution — Giao phiếu trước, xử lý việc phụ sau
+## 3. Solution
 
-```mermaid
-sequenceDiagram
-    participant C as Khách
-    participant A as API
-    participant D as MongoDB
-    participant Q as Redis / BullMQ
-    participant W as Workers
-    C->>A: POST /api/orders
-    A->>D: Trừ kho, lưu đơn và Outbox
-    A->>Q: Thử thêm job xử lý đơn
-    par Phản hồi cho khách
-        A-->>C: HTTP 201 kèm mã đơn
-    and Xử lý nền
-        Q->>W: Order Worker nhận đơn
-        W->>D: processing rồi completed
-        W->>Q: Thêm job email
-        Q->>W: Email Worker nhận việc
-        W->>D: Ghi emailSent và emailSentAt
-    end
-```
+- Chúng ta chỉ việc ngay lập tức trả Respone cho khách là họ đặt hàng thành công. Còn xử lí Backend phía sau thì ta xử lí sau
+- Thì tư duy bình thường, chúng ta sẽ mở từng cái Chrome1, Chrom2, Chrome3 lên và xong cái nào thì tắt cái đó đi và làm Tuần Tự cho tới khi tới cái Chrome10.000
+- Queue and Worker sinh ra để làm việc đó
 
-**Thứ tự cần nhớ.** [API lưu đơn, ghi Outbox rồi thử đưa job vào Queue](../../../packages/server/src/controllers/orderController.js#L145-L197) trước khi trả `201`. Worker có thể bắt đầu ngay khi nhận job, kể cả trước khi trình duyệt nhận được phản hồi. API không cần chờ Worker hoàn tất. Nếu thêm job báo lỗi, code ghi cảnh báo và [cron quét Outbox](../../../packages/server/src/crons/outboxProcessor.js#L38-L73) có thể thử đưa việc vào lại.
+- Khi API nhận 10k đơn cùng lúc
+- Ngay lập tức API trả Respone là ông đặt hàng ok rồi
+- Sau đó nó sẽ đẩy vào hết Queue
 
-### Ai làm bước nào?
+> **Đính chính · Thứ tự trong TMF**
+>
+> [API nhận đơn](../../../packages/server/src/controllers/orderController.js#L132-L197) → kiểm tra và trừ kho → lưu đơn → ghi Outbox → **thử đẩy job vào Queue** → xóa giỏ nếu có → **trả `201`**.
+>
+> API có chờ bước đưa việc vào Queue, nhưng không chờ Worker làm xong. Worker có thể bắt đầu ngay khi nhận job. Nếu thêm job báo lỗi, [cron quét Outbox](../../../packages/server/src/crons/outboxProcessor.js#L38-L73) có thể thử lại.
 
-| Thành phần | Việc thực hiện | Giới hạn hiện tại |
+- Giả sử Pipeline Backend Xử Lí đặt hàng như sau : Đặt hàng -> Step1 -> Step2 -> Step3 -> Trả Respone đặt hàng thành công
+- Tùy nguồn tài nguyên của VPS.
+- Ta có thể tùy chọn số Worker có thể thực hiện cùng lúc để Job có thể được hoàn thành nhanh hơn
+- Ví dụ WorkerA sẽ làm cho xong Step1, WorkerB sẽ làm xong Step2, WorkerC sẽ làm xong Step3
+
+> **Bổ sung · Worker nào làm bước nào?**
+>
+> Cách chia A, B, C dùng được khi mình lập trình để bước trước giao việc cho bước sau. [TMF khởi chạy các Worker cùng tiến trình với API](../../../packages/server/src/index.js#L59-L69), dùng chung CPU và RAM trên VPS. Riêng luồng đặt hàng này có hai Worker.
+
+| Phần việc | Ai làm trong TMF? | Cách hình dung |
 | --- | --- | --- |
-| API | Kiểm tra đơn, trừ kho, lưu dữ liệu và tiếp nhận đơn | Các bước này vẫn tiêu tốn tài nguyên khi 10.000 khách đến |
-| Queue | BullMQ dùng Redis để giữ job chờ xử lý | Có hai hàng đợi riêng cho đơn và email |
-| [Order Worker](../../../packages/server/src/workers/orderWorker.js#L21-L56) | Chuyển trạng thái, chờ giả lập 1s, đánh dấu `completed`, tạo job email | `concurrency: 1` cho mỗi Worker |
-| [Email Worker](../../../packages/server/src/workers/emailWorker.js#L23-L68) | Gọi Email Service, đo thời gian, lưu kết quả | `concurrency: 3` cho mỗi Worker |
+| Nhận đơn và trả mã | API | Thu ngân nhận đơn, trừ kho, ghi phiếu. |
+| Xử lí đơn | [Order Worker](../../../packages/server/src/workers/orderWorker.js#L21-L56) · `concurrency: 1` | Mỗi lượt 1 đơn, chờ giả lập 1s, đổi sang `completed` rồi giao việc gửi email. |
+| Gửi email | [Email Worker](../../../packages/server/src/workers/emailWorker.js#L23-L68) · `concurrency: 3` | Tối đa 3 email cùng lúc. Chrome 2 xong thì nhận việc tiếp, khỏi đợi Chrome 1 và 3. |
 
-Ví dụ **Chrome 1, 2, 3** chính là ba chỗ làm việc. Khi chỗ số 2 rảnh, nó nhận việc tiếp theo ngay, dù chỗ 1 và 3 chưa xong. Worker có thể chạy liên tục. Nếu có 10.000 **job email đã sẵn sàng** và một Email Worker có 3 chỗ, tối đa 3 job đang chạy và 9.997 job còn chờ lúc đầu.
+**Hai ý tớ muốn nhớ**
 
-**Chia bước và tăng số Worker là hai quyết định khác nhau.** Trong TMF, Order Worker tạo việc cho Email Worker. Nếu bổ sung một Email Worker nữa, cả hai cùng lấy việc từ hàng đợi email. Chúng không tự chia một email thành bước 1, 2, 3.
+- Kiểm soát Tài Nguyên để ko bị tắc nghẽn và sập
+- Ta có thể cân bằng lựa chọn giữa Tài Nguyên và Thời Gian. Nghĩa là ta có thể lựa chọn số Worker để tăng tốc độ xử lí dựa trên những gì tài nguyên chúng ta có.
 
-[TMF khởi chạy Worker cùng tiến trình Node.js với API](../../../packages/server/src/index.js#L59-L69). Tất cả dùng CPU và RAM của VPS. Tăng số việc đồng thời có thể rút ngắn hàng chờ khi còn tài nguyên. Tăng quá mức có thể làm MongoDB hoặc dịch vụ email chậm hơn. Ví dụ, khi mỗi email mất 8s thì 3 chỗ chỉ xử lý được khoảng **22,5 email/phút** trong điều kiện lý tưởng. Order Worker mất 1s/đơn nên có thể tạo gần 60 việc/phút. Nếu đơn mới liên tục đến với tốc độ ấy, hàng chờ email vẫn tăng.
-
-**Muốn nhanh hơn?** Nếu chỉ email bị dồn và dịch vụ gửi thư còn chịu được, tăng số chỗ xử lý email rồi đo lại. Nếu CPU đã đầy, kiểm tra tác vụ nặng hoặc tách Worker sang máy khác. Nếu khách còn chờ ở bước trừ kho, hãy đo truy vấn MongoDB trước.
-
-### Mình đã sửa gì để so sánh công bằng?
-
-Trước đây Email Worker chỉ in log nên có lần trang thành công hiện dưới 1s, terminal báo xong khoảng 2s dù đã đặt delay 8s. Sau khi sửa, [Baseline](../../../packages/server/src/controllers/orderController.js#L167-L176) và [Email Worker](../../../packages/server/src/workers/emailWorker.js#L37-L51) cùng gọi hàm sau.
-
-```js
-const mail = await sendOrderConfirmationEmail(targetOrder);
-```
-
-Worker ghi `START`, `DONE`, `emailMs` và lưu `emailSent`, `emailSentAt`. Nếu thấy đơn đã có `emailSent=true`, Worker bỏ qua và ghi `SKIP`.
-
-> [!NOTE]
-> Ở nhánh Async, `completed` có thể xuất hiện **trước** khi gửi email. [Dịch vụ email hiện chỉ giả lập](../../../packages/server/src/services/emailService.js#L20-L44). `emailSent=true` xác nhận mô phỏng thành công. Muốn xác nhận thư đến hộp thư thật cần tích hợp dịch vụ gửi thư.
+> **Bổ sung** · Thêm một Email Worker thì hai Worker cùng lấy việc ở hàng đợi email. Việc thứ 10 có thể đến lượt sớm hơn, dù mỗi email vẫn mất 8s. Nếu đang nghẽn ở bước trừ kho thì thêm Email Worker không giúp bước đó nhanh hơn.
 
 <a id="test"></a>
 
-## 04 · Test sau khi sửa — Cùng một email 8 giây
+## 4. Test sau khi fix bug xong
 
-**Câu cần chứng minh** · Khi bật Infra, khách nhận mã đơn trước khi email xong, dù Email Service vẫn mất khoảng 8 giây.
+**Câu tớ đã hỏi khi test**
 
-### A. Chuẩn bị hai cửa sổ
+> Ừ trên Client thì khách chờ dưới 1s rồi
+>
+> Nhưng làm sao tôi kiểm tra là Worker vẫn đang xử lí Email ngầm
 
-| Trình duyệt | SSH trên VPS thử nghiệm |
-| --- | --- |
-| F12 → Network → Fetch/XHR → bật **Keep log** hoặc **Preserve log**. Lọc `orders`. | Vào đúng tài khoản đang quản lý PM2. Với máy thực hành này, dùng `sudo -i` nếu cần chuyển sang root, rồi chạy `pm2 list`. |
-| Chọn đúng **POST** khi có nhiều dòng `orders`. Cột Time cho biết tổng thời gian. Tab Timing cho biết phần chờ phản hồi. | Kiểm tra `tmf-api` đang `online`. Sau mỗi lần restart, theo dõi bằng `pm2 logs tmf-api --lines 0`. Màn hình trống lúc đầu là bình thường. |
+**Bổ sung · Cách test** · Mở web bên trái, SSH bên phải. Giữ nguyên email **8s** ở cả hai lượt, chỉ đổi `ENABLE_ASYNC_INFRA`. Mỗi lượt đặt một đơn mới. Lấy đúng mã đơn trên web để dò trong log và MongoDB.
 
-Dùng môi trường và hàng tồn dành cho test. Mỗi lần mua tạo đơn và trừ kho thật trong database đang kết nối. Không chạy thử lỗi trên website có khách thật. Dùng **đơn mới** cho mỗi lần và ghi lại mã đơn. Nhiều tab ẩn danh có thể dùng chung giỏ hàng.
+| Nhìn ở đâu? | Tắt Infra | Bật Infra |
+| --- | --- | --- |
+| Client → `POST /api/orders` | Chờ khoảng 8s mới nhận `201` | Nhận `201` sớm, mục tiêu dưới 1s khi máy rảnh |
+| MongoDB khi email chưa xong | `processing`, `emailSent=false` | Có thể đã `completed`, `emailSent=false` |
+| Khi email xong | Lưu `emailSent=true` rồi mới trả kết quả | Worker ghi `DONE`, `emailMs≈8000` và lưu `emailSentAt` |
 
-**Ghi lại cấu hình ban đầu** trước khi đổi. Trên máy thực hành, thư mục dự án là `/var/www/TMF_Official`. Thay `0` bằng ID của `tmf-api` nếu khác.
+**Đạt khi** khách đã thấy mã đơn, email của chính đơn đó vẫn đang xử lí, rồi mới có `DONE` sau khoảng 8s tính từ `START`. Một đơn không phải xếp hàng mất khoảng **1s xử lí đơn + 8s giả lập email ≈ 9s** ở phía sau.
+
+### Lần trước tại sao mới 2s đã xong?
+
+Email Worker cũ chỉ in log. Sau khi sửa, cả [API Baseline](../../../packages/server/src/controllers/orderController.js#L167-L176) và [Email Worker](../../../packages/server/src/workers/emailWorker.js#L37-L51) cùng gọi `sendOrderConfirmationEmail()`. Vì thế cả hai đều nhận `ORDER_PROCESS_DELAY_MS=8000`. [Email Service](../../../packages/server/src/services/emailService.js#L10-L44) vẫn giả lập việc gửi thư. `emailSent=true` ở đây chưa chứng minh khách đã nhận email thật.
+
+### A. Chuẩn bị
+
+- **Web** · F12 → Network → Fetch/XHR → tích **Keep log** hoặc **Preserve log** → lọc `orders`. Xem dòng **POST**, cột **Time**.
+- **SSH** · Vào đúng user chạy PM2. Trên VPS thực hành, gõ `sudo -i` nếu chưa ở root. Chỉ test trên môi trường riêng vì đặt hàng sẽ trừ kho và restart ảnh hưởng toàn bộ API.
+- **Ghi lại cấu hình cũ** để lát nữa trả về như ban đầu. Thay `0` bằng ID của `tmf-api` nếu khác.
 
 ```bash
 cd /var/www/TMF_Official
@@ -142,9 +130,9 @@ pm2 env 0 | grep -E '^(ENABLE_ASYNC_INFRA|ORDER_PROCESS_DELAY_MS|SIMULATE_EMAIL_
 grep -E '^(ENABLE_ASYNC_INFRA|ORDER_PROCESS_DELAY_MS|SIMULATE_EMAIL_ERROR|SANDBOX_MODE)=' .env
 ```
 
-[TMF đọc `.env` ở thư mục gốc](../../../packages/server/src/config/env.js#L5-L17). Biến đã có trong tiến trình có thể được ưu tiên hơn file. Nếu đã dùng `export` với PM2, thử hai lượt bằng cùng cách dưới đây. Thay đổi PM2 ảnh hưởng toàn bộ tiến trình và có thể còn hiệu lực sau khi đóng SSH. [Sandbox](../../../packages/server/src/config/sandbox.js#L13-L25) phải là `false` để cho phép đặt hàng.
+Nếu đã dùng `export`, PM2 có thể giữ biến cũ dù đã sửa [`.env`](../../../packages/server/src/config/env.js#L5-L17). [`SANDBOX_MODE`](../../../packages/server/src/config/sandbox.js#L13-L25) phải là `false` để đặt hàng.
 
-### B. Lượt 1 · Tắt Infra
+### B. Tắt Infra, mua thử một đơn
 
 ```bash
 export ENABLE_ASYNC_INFRA=false
@@ -160,13 +148,11 @@ curl -fsS http://127.0.0.1:5000/api/health
 pm2 logs tmf-api --lines 0
 ```
 
-1. Xác nhận `mode=baseline-v1`. Bấm **Xác nhận đặt hàng** một lần.
-2. Khi trình duyệt vẫn hiện `(pending)`, nhìn nút **Đang xử lý đơn hàng…**. Nếu muốn đối chiếu MongoDB, mở SSH thứ hai và dùng truy vấn ở phần D với email test riêng.
-3. Chờ `201`, ghi **Time** và mã đơn. Mong đợi khoảng 8s cộng thời gian xử lý khác. Gõ `Ctrl+C` ở cửa sổ log để ngừng xem log, Backend vẫn chạy.
+Thấy `baseline-v1` thì bấm đặt hàng. Quan sát dòng `orders` ở trạng thái `(pending)`. Đây là trình duyệt chờ phản hồi, còn trong MongoDB đơn có thể đã là `processing`. Muốn nhìn ngay trong 8s thì chuẩn bị lệnh ở phần D trong cửa sổ SSH thứ hai.
 
-### C. Lượt 2 · Bật Infra, giữ nguyên độ trễ
+### C. Bật Infra, mua thử đơn tiếp theo
 
-Giữ cùng môi trường, loại sản phẩm và số lượng. Đợi lượt trước kết thúc rồi chạy trong cùng phiên SSH.
+Nhấn `Ctrl+C` để thoát xem log. Backend vẫn chạy. Giữ nguyên 8s như lượt trước.
 
 ```bash
 export ENABLE_ASYNC_INFRA=true
@@ -175,7 +161,7 @@ export SIMULATE_EMAIL_ERROR=false
 pm2 restart tmf-api --update-env
 ```
 
-Khi API đã sẵn sàng, chạy lại hai lệnh kiểm tra ở phần B. Xác nhận `mode=async-infra`. Đặt đơn mới và so mã ở trang thành công với mã trong log. **Đừng dừng xem log ngay khi thấy `201`.**
+Chạy lại `curl` ở phần B để kiểm tra `async-infra`, rồi mở `pm2 logs tmf-api --lines 0`. Màn hình trống là bình thường vì lệnh chỉ hiện log mới. Bấm đặt hàng. Lúc Client báo thành công, **cứ để Terminal chạy**.
 
 Ví dụ log minh họa đã rút gọn cho một đơn, các mốc thời gian tính từ lúc bấm mua.
 
@@ -187,13 +173,7 @@ Ví dụ log minh họa đã rút gọn cho một đơn, các mốc thời gian 
 +9,1s   [Email Worker] TMF-DEMO01 job=12 attempt=1 DONE emailMs=8002
 ```
 
-### D. Kiểm tra cùng một đơn ở ba nơi
-
-| Bằng chứng | Baseline | Async |
-| --- | --- | --- |
-| Network → POST `orders` | `201` sau khoảng 8s | `201` sớm hơn email, thường dưới 1s ở lượt đơn lẻ |
-| MongoDB trong lúc chờ email | `processing`, `emailSent=false` | Có thể đã `completed` nhưng `emailSent=false` |
-| Sau khi email xong | `emailSent=true`, có `emailSentAt` | Cùng kết quả, thêm log `DONE` với `emailMs≈8000` |
+### D. Kiểm tra MongoDB nếu muốn nhìn tận mắt
 
 Trên máy thực hành dùng container `tmf-mongodb` và database `tmf`, thay mã ví dụ bằng mã trên Client, bỏ dấu `#`. Đây là truy vấn chỉ đọc.
 
@@ -217,9 +197,9 @@ docker exec tmf-mongodb mongosh tmf --quiet --eval '
 '
 ```
 
-**Đạt** khi cùng mã đơn Async đã nhận `201` trong lúc email chưa xong, sau đó Worker có `DONE` khoảng 8.000 ms và MongoDB lưu kết quả. Chỉ thấy trang thành công nhanh thì chưa đủ để kết luận. [Trang thành công](../../../packages/client/src/pages/SuccessPage.jsx#L14-L37) có thể giữ dữ liệu ban đầu và không tự cập nhật.
+[Trang thành công](../../../packages/client/src/pages/SuccessPage.jsx#L14-L37) giữ dữ liệu lúc nhận đơn nên có thể vẫn hiện “Chờ xử lý”. Kiểm tra lại bằng mã đơn trong MongoDB.
 
-### E. Thử nhiều đơn và đọc lại số đo
+### E. Khách thứ 10 có phải chờ 9 người trước không?
 
 Dùng ba phiên mua độc lập, chẳng hạn ba hồ sơ trình duyệt với ba email test. Đặt gần cùng lúc, ghi ba mã đơn. Ở Baseline, cả ba lượt chờ 8s có thể chồng lên nhau. Khi bật Infra, đối chiếu ba cặp `START/DONE` theo mã. Order Worker xử lý lần lượt, nhưng ba email có thể cùng đang chờ.
 
