@@ -21,24 +21,14 @@ Hãy tưởng tượng bạn mở **shop bán hàng thời trang** (giống như
 >
 > Với **1 khách bình thường**, Baseline V1 chạy hoàn chỉnh (`HTTP 201`, trừ kho chuẩn, đơn `completed`, gửi đủ email). Nhưng khi có **10 khách đặt mua cùng lúc** (ví dụ đợt sale), khách thứ 10 phải **chờ 9 đơn trước xử lý xong** (~10.2s); nếu **SMTP/Email lỗi** thì khách bị báo `HTTP 500` dù kho đã trừ; và nếu **server crash giữa chừng** thì đơn kẹt ở `processing` vĩnh viễn.
 
-Bây giờ ánh xạ luồng **Baseline V1** (`ENABLE_ASYNC_INFRA=false`) sang code thật:
-
-| Shop thời trang (TMF) | Hệ thống TMF (Baseline V1) | Cụ thể trong code |
-|---|---|---|
-| Khách đặt mua | **Client (Checkout)** | `CheckoutPage.jsx` (`handleSubmit`) gửi `POST /api/orders` |
-| Thu ngân nhận đơn & trừ tồn kho | **API Server + MongoDB** | `orderController.js` (`createOrder`) đọc `Cart`/`req.body.items`, kiểm tra & trừ `Product.stock` theo size, tính tiền & coupon `FORM10`, gọi `Order.create({ status: 'pending' })` |
-| Thu ngân TỰ VÀO KHO lấy đồ, kiểm size & đóng gói | **Xử lý đồng bộ ngay trong API** | Khi `!config.enableAsyncInfra`, vẫn chính `createOrder` tự đổi `order.status = 'processing'` rồi `await order.save()` (không có Redis Queue / Order Worker) |
-| Thu ngân tự gửi email xác nhận (chờ SMTP xong) | **Email Service (đồng bộ)** | `await sendOrderConfirmationEmail(order)` trong `services/emailService.js` (chờ `ORDER_PROCESS_DELAY_MS`; nếu `SIMULATE_EMAIL_ERROR=true` sẽ throw `503` → `HTTP 500`), xong mới đổi `order.status = 'completed'`, lưu `emailSent`/`emailSentAt` & xóa `Cart` |
-| Thu ngân mới quay lại tiếp khách tiếp | **Trả HTTP Response cuối cùng** | `res.status(201).json({ success: true, data: order })` — chỉ trả về cho Client sau khi toàn bộ xử lý đơn & gửi email đã chạy xong |
-
-Áp dụng các thuật ngữ code **Baseline V1** vào đúng luồng trên:
+Áp dụng các thuật ngữ của hệ thống TMF vào đúng luồng **Baseline V1** (`ENABLE_ASYNC_INFRA=false`) trên:
 
 ```
-Client (CheckoutPage.jsx) gửi POST /api/orders
-  → orderController.createOrder() kiểm tra & trừ Product.stock trên MongoDB, tính tiền/FORM10, tạo Order (status: 'pending')
-  → orderController.createOrder() TỰ xử lý đồng bộ (!config.enableAsyncInfra): đổi order.status = 'processing' & await order.save()
-  → orderController.createOrder() gọi trực tiếp await sendOrderConfirmationEmail(order) (emailService.js — chờ xong mới cập nhật status: 'completed', emailSent & xóa Cart)
-  → API Server mới trả res.status(201) về cho Client ❌
+Client đặt hàng (POST /api/orders)
+  → API Server nhận đơn, trừ tồn kho & tạo Order (pending) trên MongoDB
+  → API Server TỰ xử lý đơn đồng bộ trong request (pending → processing)
+  → API Server tự gọi Email Service gửi email xác nhận (chờ xong mới đổi completed)
+  → API Server mới trả Response (HTTP 201) về cho Client ❌
 ```
 
 Đây chính là code **Baseline V1 (trước khi bật Queue & Worker)** của bạn:
