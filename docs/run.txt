@@ -1,3 +1,11 @@
 docker-compose up -d
 npm run dev:server
 npm run dev:client
+
+cd /var/www/TMF_Official && git pull && npm install && npm run build && pm2 restart tmf-api
+
+export ENABLE_ASYNC_INFRA=true
+export ORDER_PROCESS_DELAY_MS=250
+export SIMULATE_EMAIL_ERROR=false
+pm2 restart tmf-api --update-env
+curl -fsS https://tmf.34-142-154-149.sslip.io/api/health
