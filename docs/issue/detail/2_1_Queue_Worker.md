@@ -97,6 +97,8 @@ Client đặt hàng (POST /api/orders)
 
 ## 4. Test sau khi fix bug xong
 
+![Issue 2.1A và 2.1B](./images/2_1_kiem_chung.webp)
+
 **Câu tớ đã hỏi khi test**
 
 > Ừ trên Client thì khách chờ dưới 1s rồi
