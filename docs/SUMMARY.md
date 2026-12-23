@@ -257,6 +257,7 @@ npm run dev:client
 
 - `docs/notes/0_Mocking.md` (+ `detail/0_Mocking.md`): 7 phan dang gia lap (Mocking) trong TMF.
 - `docs/notes/1_SoSanhInfra.md` (+ `detail/1_SoSanhInfra.md`): So sanh ha tang, kien truc va moi truong trien khai (Local vs doanh nghiep).
+- [Issue 2.1 · Queue & Worker](./notes/issue/2_1_Queue_Worker.md) · [Detail và cách test](./notes/issue/detail/2_1_Queue_Worker.md) — thời gian khách chờ và thời gian xử lý email.
 - `docs/Issues_Target/Target/0_KEYWORDS_LEARNING.md` (+ `detail/0_KEYWORDS_LEARNING.md`): Muc tieu hoc 6 keyword backend (Infrastructure, Cron Job, Worker, Queue, Outbox Pattern, Sandbox).
 - `docs/Issues_Target/Target/2_QUEUE_AND_WORKER.md` (+ `detail/2_QUEUE_AND_WORKER.md`): Giai thich chi tiet luong Queue & Worker theo vi du shop thoi trang TMF.
 - `docs/Issues_Target/Target/3_CRON_JOB_AND_OUTBOX.md` (+ `detail/3_CRON_JOB_AND_OUTBOX.md`): Giai thich chi tiet luong Cron Job & Outbox (Outbox Processor, Abandoned Cart, Daily Report) theo vi du shop thoi trang TMF.
