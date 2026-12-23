@@ -24,16 +24,16 @@ Nếu cả cửa hàng chỉ có **một thu ngân và chỉ phục vụ từng 
 
 | Bước | TMF thực hiện | Dấu hiệu nhìn thấy |
 | --- | --- | --- |
-| 1 | [Nhận `POST /api/orders`](../../../../packages/server/src/routes/orderRoutes.js#L13), kiểm tra dữ liệu, giá và tồn kho theo size | Nút đặt hàng chuyển sang trạng thái đang xử lý |
-| 2 | [Trừ kho và tạo Order](../../../../packages/server/src/controllers/orderController.js#L132-L165) trong MongoDB | Đơn mới có trạng thái `pending` |
-| 3 | [Đổi sang `processing` và chờ Email Service](../../../../packages/server/src/controllers/orderController.js#L167-L176) | Đơn đã tồn tại, trình duyệt vẫn chờ phản hồi |
-| 4 | Ghi `completed`, `emailSent`, `emailSentAt`, xóa giỏ nếu có rồi [trả HTTP 201](../../../../packages/server/src/controllers/orderController.js#L193-L197) | Client mới chuyển sang trang thành công |
+| 1 | [Nhận `POST /api/orders`](../../../packages/server/src/routes/orderRoutes.js#L13), kiểm tra dữ liệu, giá và tồn kho theo size | Nút đặt hàng chuyển sang trạng thái đang xử lý |
+| 2 | [Trừ kho và tạo Order](../../../packages/server/src/controllers/orderController.js#L132-L165) trong MongoDB | Đơn mới có trạng thái `pending` |
+| 3 | [Đổi sang `processing` và chờ Email Service](../../../packages/server/src/controllers/orderController.js#L167-L176) | Đơn đã tồn tại, trình duyệt vẫn chờ phản hồi |
+| 4 | Ghi `completed`, `emailSent`, `emailSentAt`, xóa giỏ nếu có rồi [trả HTTP 201](../../../packages/server/src/controllers/orderController.js#L193-L197) | Client mới chuyển sang trang thành công |
 
 **Hai chữ “pending” rất dễ nhầm.** Trong Network, `(pending)` nghĩa là trình duyệt đang đợi API. Trong MongoDB, `status: "pending"` là trạng thái nghiệp vụ của đơn. Ở Baseline, lúc trình duyệt còn chờ email, đơn thường đã là `processing`.
 
 ### Vì sao khách 1 ≈ khách 10 ≈ 8s?
 
-[Email Service](../../../../packages/server/src/services/emailService.js#L3-L22) dùng `await sleep(delayMs)` với `setTimeout`. Trong lúc đơn 1 chờ bộ đếm 8 giây, Node.js có thể bắt đầu bộ đếm của đơn 2, 3… Mỗi request vẫn chờ email của chính nó. Các khoảng chờ có thể chồng lên nhau.
+[Email Service](../../../packages/server/src/services/emailService.js#L3-L22) dùng `await sleep(delayMs)` với `setTimeout`. Trong lúc đơn 1 chờ bộ đếm 8 giây, Node.js có thể bắt đầu bộ đếm của đơn 2, 3… Mỗi request vẫn chờ email của chính nó. Các khoảng chờ có thể chồng lên nhau.
 
 | Cùng bấm gần như một lúc | Khách 1 | Khách 2 | Khách 3 | Khách 10 |
 | --- | ---: | ---: | ---: | ---: |
@@ -41,7 +41,7 @@ Nếu cả cửa hàng chỉ có **một thu ngân và chỉ phục vụ từng 
 | Giả sử chỉ cho chạy 1 đơn mỗi lần, mỗi đơn 8s | ≈ 8s | ≈ 16s | ≈ 24s | ≈ 80s |
 
 > [!IMPORTANT]
-> **Con số 10,2 giây đến từ đâu?** [Script tái hiện](../../../../packages/server/scripts/repro-issue2-no-queue.js#L98-L107) tạo riêng `/api/orders-serial-channel`. Nó nối cả hàm `createOrder` vào một chuỗi Promise. Mỗi đơn mất khoảng **1 giây** nên đơn cuối chờ 9 lượt rồi đến lượt mình. [Log gốc ghi 10.238 ms (≈ 10,24s)](../../../../docs/Issue_Solution/2_QUEUE_AND_WORKER/detail/ISSUE_2_1_NGHEN_CHECKOUT_KHI_DONG_KHACH.md#L124-L139). Website gọi `/api/orders` và không đi qua chuỗi này.
+> **Con số 10,2 giây đến từ đâu?** [Script tái hiện](../../../packages/server/scripts/repro-issue2-no-queue.js#L98-L107) tạo riêng `/api/orders-serial-channel`. Nó nối cả hàm `createOrder` vào một chuỗi Promise. Mỗi đơn mất khoảng **1 giây** nên đơn cuối chờ 9 lượt rồi đến lượt mình. [Log gốc ghi 10.238 ms (≈ 10,24s)](../../Issue_Solution/2_QUEUE_AND_WORKER/detail/ISSUE_2_1_NGHEN_CHECKOUT_KHI_DONG_KHACH.md#L124-L139). Website gọi `/api/orders` và không đi qua chuỗi này.
 
 ### Nếu tăng lên 10.000 khách?
 
@@ -86,7 +86,7 @@ sequenceDiagram
     end
 ```
 
-**Thứ tự cần nhớ.** [API lưu đơn, ghi Outbox rồi thử đưa job vào Queue](../../../../packages/server/src/controllers/orderController.js#L145-L197) trước khi trả `201`. Worker có thể bắt đầu ngay khi nhận job, kể cả trước khi trình duyệt nhận được phản hồi. API không cần chờ Worker hoàn tất. Nếu thêm job báo lỗi, code ghi cảnh báo và [cron quét Outbox](../../../../packages/server/src/crons/outboxProcessor.js#L38-L73) có thể thử đưa việc vào lại.
+**Thứ tự cần nhớ.** [API lưu đơn, ghi Outbox rồi thử đưa job vào Queue](../../../packages/server/src/controllers/orderController.js#L145-L197) trước khi trả `201`. Worker có thể bắt đầu ngay khi nhận job, kể cả trước khi trình duyệt nhận được phản hồi. API không cần chờ Worker hoàn tất. Nếu thêm job báo lỗi, code ghi cảnh báo và [cron quét Outbox](../../../packages/server/src/crons/outboxProcessor.js#L38-L73) có thể thử đưa việc vào lại.
 
 ### Ai làm bước nào?
 
@@ -94,20 +94,20 @@ sequenceDiagram
 | --- | --- | --- |
 | API | Kiểm tra đơn, trừ kho, lưu dữ liệu và tiếp nhận đơn | Các bước này vẫn tiêu tốn tài nguyên khi 10.000 khách đến |
 | Queue | BullMQ dùng Redis để giữ job chờ xử lý | Có hai hàng đợi riêng cho đơn và email |
-| [Order Worker](../../../../packages/server/src/workers/orderWorker.js#L21-L56) | Chuyển trạng thái, chờ giả lập 1s, đánh dấu `completed`, tạo job email | `concurrency: 1` cho mỗi Worker |
-| [Email Worker](../../../../packages/server/src/workers/emailWorker.js#L23-L68) | Gọi Email Service, đo thời gian, lưu kết quả | `concurrency: 3` cho mỗi Worker |
+| [Order Worker](../../../packages/server/src/workers/orderWorker.js#L21-L56) | Chuyển trạng thái, chờ giả lập 1s, đánh dấu `completed`, tạo job email | `concurrency: 1` cho mỗi Worker |
+| [Email Worker](../../../packages/server/src/workers/emailWorker.js#L23-L68) | Gọi Email Service, đo thời gian, lưu kết quả | `concurrency: 3` cho mỗi Worker |
 
 Ví dụ **Chrome 1, 2, 3** chính là ba chỗ làm việc. Khi chỗ số 2 rảnh, nó nhận việc tiếp theo ngay, dù chỗ 1 và 3 chưa xong. Worker có thể chạy liên tục. Nếu có 10.000 **job email đã sẵn sàng** và một Email Worker có 3 chỗ, tối đa 3 job đang chạy và 9.997 job còn chờ lúc đầu.
 
 **Chia bước và tăng số Worker là hai quyết định khác nhau.** Trong TMF, Order Worker tạo việc cho Email Worker. Nếu bổ sung một Email Worker nữa, cả hai cùng lấy việc từ hàng đợi email. Chúng không tự chia một email thành bước 1, 2, 3.
 
-[TMF khởi chạy Worker cùng tiến trình Node.js với API](../../../../packages/server/src/index.js#L59-L69). Tất cả dùng CPU và RAM của VPS. Tăng số việc đồng thời có thể rút ngắn hàng chờ khi còn tài nguyên. Tăng quá mức có thể làm MongoDB hoặc dịch vụ email chậm hơn. Ví dụ, khi mỗi email mất 8s thì 3 chỗ chỉ xử lý được khoảng **22,5 email/phút** trong điều kiện lý tưởng. Order Worker mất 1s/đơn nên có thể tạo gần 60 việc/phút. Nếu đơn mới liên tục đến với tốc độ ấy, hàng chờ email vẫn tăng.
+[TMF khởi chạy Worker cùng tiến trình Node.js với API](../../../packages/server/src/index.js#L59-L69). Tất cả dùng CPU và RAM của VPS. Tăng số việc đồng thời có thể rút ngắn hàng chờ khi còn tài nguyên. Tăng quá mức có thể làm MongoDB hoặc dịch vụ email chậm hơn. Ví dụ, khi mỗi email mất 8s thì 3 chỗ chỉ xử lý được khoảng **22,5 email/phút** trong điều kiện lý tưởng. Order Worker mất 1s/đơn nên có thể tạo gần 60 việc/phút. Nếu đơn mới liên tục đến với tốc độ ấy, hàng chờ email vẫn tăng.
 
 **Muốn nhanh hơn?** Nếu chỉ email bị dồn và dịch vụ gửi thư còn chịu được, tăng số chỗ xử lý email rồi đo lại. Nếu CPU đã đầy, kiểm tra tác vụ nặng hoặc tách Worker sang máy khác. Nếu khách còn chờ ở bước trừ kho, hãy đo truy vấn MongoDB trước.
 
 ### Mình đã sửa gì để so sánh công bằng?
 
-Trước đây Email Worker chỉ in log nên có lần trang thành công hiện dưới 1s, terminal báo xong khoảng 2s dù đã đặt delay 8s. Sau khi sửa, [Baseline](../../../../packages/server/src/controllers/orderController.js#L167-L176) và [Email Worker](../../../../packages/server/src/workers/emailWorker.js#L37-L51) cùng gọi hàm sau.
+Trước đây Email Worker chỉ in log nên có lần trang thành công hiện dưới 1s, terminal báo xong khoảng 2s dù đã đặt delay 8s. Sau khi sửa, [Baseline](../../../packages/server/src/controllers/orderController.js#L167-L176) và [Email Worker](../../../packages/server/src/workers/emailWorker.js#L37-L51) cùng gọi hàm sau.
 
 ```js
 const mail = await sendOrderConfirmationEmail(targetOrder);
@@ -116,7 +116,7 @@ const mail = await sendOrderConfirmationEmail(targetOrder);
 Worker ghi `START`, `DONE`, `emailMs` và lưu `emailSent`, `emailSentAt`. Nếu thấy đơn đã có `emailSent=true`, Worker bỏ qua và ghi `SKIP`.
 
 > [!NOTE]
-> Ở nhánh Async, `completed` có thể xuất hiện **trước** khi gửi email. [Dịch vụ email hiện chỉ giả lập](../../../../packages/server/src/services/emailService.js#L20-L44). `emailSent=true` xác nhận mô phỏng thành công. Muốn xác nhận thư đến hộp thư thật cần tích hợp dịch vụ gửi thư.
+> Ở nhánh Async, `completed` có thể xuất hiện **trước** khi gửi email. [Dịch vụ email hiện chỉ giả lập](../../../packages/server/src/services/emailService.js#L20-L44). `emailSent=true` xác nhận mô phỏng thành công. Muốn xác nhận thư đến hộp thư thật cần tích hợp dịch vụ gửi thư.
 
 <a id="test"></a>
 
@@ -142,7 +142,7 @@ pm2 env 0 | grep -E '^(ENABLE_ASYNC_INFRA|ORDER_PROCESS_DELAY_MS|SIMULATE_EMAIL_
 grep -E '^(ENABLE_ASYNC_INFRA|ORDER_PROCESS_DELAY_MS|SIMULATE_EMAIL_ERROR|SANDBOX_MODE)=' .env
 ```
 
-[TMF đọc `.env` ở thư mục gốc](../../../../packages/server/src/config/env.js#L5-L17). Biến đã có trong tiến trình có thể được ưu tiên hơn file. Nếu đã dùng `export` với PM2, thử hai lượt bằng cùng cách dưới đây. Thay đổi PM2 ảnh hưởng toàn bộ tiến trình và có thể còn hiệu lực sau khi đóng SSH. [Sandbox](../../../../packages/server/src/config/sandbox.js#L13-L25) phải là `false` để cho phép đặt hàng.
+[TMF đọc `.env` ở thư mục gốc](../../../packages/server/src/config/env.js#L5-L17). Biến đã có trong tiến trình có thể được ưu tiên hơn file. Nếu đã dùng `export` với PM2, thử hai lượt bằng cùng cách dưới đây. Thay đổi PM2 ảnh hưởng toàn bộ tiến trình và có thể còn hiệu lực sau khi đóng SSH. [Sandbox](../../../packages/server/src/config/sandbox.js#L13-L25) phải là `false` để cho phép đặt hàng.
 
 ### B. Lượt 1 · Tắt Infra
 
@@ -217,7 +217,7 @@ docker exec tmf-mongodb mongosh tmf --quiet --eval '
 '
 ```
 
-**Đạt** khi cùng mã đơn Async đã nhận `201` trong lúc email chưa xong, sau đó Worker có `DONE` khoảng 8.000 ms và MongoDB lưu kết quả. Chỉ thấy trang thành công nhanh thì chưa đủ để kết luận. [Trang thành công](../../../../packages/client/src/pages/SuccessPage.jsx#L14-L37) có thể giữ dữ liệu ban đầu và không tự cập nhật.
+**Đạt** khi cùng mã đơn Async đã nhận `201` trong lúc email chưa xong, sau đó Worker có `DONE` khoảng 8.000 ms và MongoDB lưu kết quả. Chỉ thấy trang thành công nhanh thì chưa đủ để kết luận. [Trang thành công](../../../packages/client/src/pages/SuccessPage.jsx#L14-L37) có thể giữ dữ liệu ban đầu và không tự cập nhật.
 
 ### E. Thử nhiều đơn và đọc lại số đo
 
@@ -235,7 +235,7 @@ Dùng ba phiên mua độc lập, chẳng hạn ba hồ sơ trình duyệt với
 
 ### F. Thử lỗi nếu cần rồi hoàn tác
 
-- **Thử Retry** trên môi trường test biệt lập. Giữ Infra bật, đổi `SIMULATE_EMAIL_ERROR=true`, restart với `--update-env`, tạo một đơn mới. [Email Queue](../../../../packages/server/src/queues/emailQueue.js#L5-L15) cho tối đa **3 lần thử tính cả lần đầu**, thời gian chờ tăng dần. Nếu giữ lỗi suốt 3 lần thì job thất bại, đơn có thể vẫn `completed` và `emailSent=false`.
+- **Thử Retry** trên môi trường test biệt lập. Giữ Infra bật, đổi `SIMULATE_EMAIL_ERROR=true`, restart với `--update-env`, tạo một đơn mới. [Email Queue](../../../packages/server/src/queues/emailQueue.js#L5-L15) cho tối đa **3 lần thử tính cả lần đầu**, thời gian chờ tăng dần. Nếu giữ lỗi suốt 3 lần thì job thất bại, đơn có thể vẫn `completed` và `emailSent=false`.
 - **Hoàn tác** bằng cách đặt lại các biến theo giá trị đã ghi ở phần A, chạy `pm2 restart tmf-api --update-env`, kiểm tra `/api/health` và thử một đơn mới nếu cần. Nếu trước đó biến chưa được đặt, đối chiếu giá trị mặc định và cấu hình triển khai. Không dùng `seed` để dọn một vài đơn trên dữ liệu dùng chung.
 - **Nếu muốn tắt riêng độ trễ email**, đặt `ORDER_PROCESS_DELAY_MS=0` và `SIMULATE_EMAIL_ERROR=false`. Order Worker vẫn có 1s chờ riêng. Đổi các biến này chưa bật gửi email thật.
 
@@ -249,5 +249,5 @@ Dùng ba phiên mua độc lập, chẳng hạn ba hồ sơ trình duyệt với
 | Log trống | `--lines 0` chỉ xem dòng mới. Mở trước lúc đặt hoặc xem lại bằng `pm2 logs tmf-api --lines 50 --nostream`. |
 | Đã chỉnh `.env` mà kết quả không đổi | So biến PM2 với `.env` trên đúng máy. `/api/health` cho biết chế độ, không xác nhận delay. |
 | Đặt delay 8s, log xong sau khoảng 2s | Kiểm tra bản Worker đã triển khai có gọi `sendOrderConfirmationEmail` chưa, đúng mã đơn chưa, có `SKIP` không. |
-| `403` hoặc `429` | Kiểm tra chế độ chỉ đọc và [giới hạn request theo IP](../../../../packages/server/src/middleware/rateLimiter.js#L5-L43). |
+| `403` hoặc `429` | Kiểm tra chế độ chỉ đọc và [giới hạn request theo IP](../../../packages/server/src/middleware/rateLimiter.js#L5-L43). |
 | Email đã `DONE`, trang vẫn “Chờ xử lý” | Đọc bản ghi mới theo mã đơn. Phân biệt dữ liệu lưu trong MongoDB với dữ liệu trang nhận lúc checkout. |
