@@ -8,7 +8,13 @@
 
 **Pipeline tuần tự :**
 
-- Giả sử : Khách đặt mua → Thu ngân A nhận đơn & trừ tồn kho → Thu ngân A TỰ VÀO KHO lấy đồ, kiểm size & đóng gói → Thu ngân A tự gửi email xác nhận cho khách (chờ SMTP xong) → Thu ngân mới quay lại tiếp khách tiếp ❌
+```text
+Khách đặt mua
+  → Thu ngân A nhận đơn & trừ tồn kho
+  → Thu ngân A TỰ VÀO KHO lấy đồ, kiểm size & đóng gói
+  → Thu ngân A tự gửi email xác nhận cho khách (chờ SMTP xong)
+  → Thu ngân mới quay lại tiếp khách tiếp ❌
+```
 
 **Ánh xạ Code : Ảnh 1**
 
